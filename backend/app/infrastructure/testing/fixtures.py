@@ -67,6 +67,8 @@ class FixtureLLM:
         m = re.search(r"exactly (\d+) scenes", prompt)
         count = int(m.group(1)) if m else 5
         types = ["cinematic_image", "historical_map", "timeline", "parallax", "kinetic_typography", "infographic"]
+        cast_block = prompt.split("CAST", 1)[1] if "CAST" in prompt else ""
+        cast = [m.group(1).strip() for m in re.finditer(r"^- ([^:\n]+)", cast_block, re.M)]
         scenes = []
         for i in range(count):
             scenes.append({
@@ -75,6 +77,7 @@ class FixtureLLM:
                 "camera_movement": ["slow_zoom_in", "static", "pan_left", "parallax_drift", "static", "static"][i % 6],
                 "effects": [["fog"], [], ["dust"], ["embers"], ["light_rays"], []][i % 6],
                 "transition": "cut" if i == 0 else "crossfade", "emphasis_words": ["clues"], "music_cue": "steady",
+                "characters": cast[:1] if cast and i % 2 else [],
                 "sound_effects": ["whoosh"] if i else [],
                 "visual_data": {"places": [{"name": "London"}, {"name": "New York"}], "draw_route": True,
                                 "events": [{"date": "1587", "label": "Founded"}, {"date": "1590", "label": "Abandoned"}],
@@ -113,8 +116,8 @@ class FixtureImageProvider(ProceduralImageProvider):
     def health(self) -> ProviderHealth:
         return ProviderHealth(self.name, "image", True, "TEST DOUBLE - procedural images", is_test_double=True)
 
-    def generate_image(self, request: ImageRequest, palette: tuple[str, ...] | None = None) -> GeneratedImage:
-        img = super().generate_image(request, palette)
+    def generate_image(self, request: ImageRequest) -> GeneratedImage:
+        img = super().generate_image(request)
         return GeneratedImage(img.data, img.width, img.height, self.name, "fixture", "fixture")
 
 

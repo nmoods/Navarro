@@ -8,7 +8,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-logger = logging.getLogger("narravo.errors")
+logger = logging.getLogger("nouvid.errors")
 
 
 class AppError(Exception):

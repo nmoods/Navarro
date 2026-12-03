@@ -24,7 +24,7 @@ from app.infrastructure.images.procedural import ProceduralImageProvider
 from app.infrastructure.research.wikipedia import WikipediaResearchProvider
 from app.infrastructure.testing import fixtures
 
-logger = logging.getLogger("narravo.providers")
+logger = logging.getLogger("nouvid.providers")
 
 
 @dataclass

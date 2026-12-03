@@ -33,6 +33,7 @@ class JobType(StrEnum):
     SCENE_REGENERATION = "scene_regeneration"
     SERIES_PLAN = "series_plan"
     SERIES_PRODUCTION = "series_production"  # fan-out parent for episodes
+    CHARACTER_PORTRAIT = "character_portrait"  # draw (or restyle from a photo) a character's reference portrait
 
 
 class ProjectStatus(StrEnum):
@@ -62,17 +63,29 @@ class Platform(StrEnum):
     GENERIC = "generic"
 
 
+class StoryKind(StrEnum):
+    """Made-up stories are written freely; true stories are researched and fact-checked."""
+
+    FICTION = "fiction"
+    FACTUAL = "factual"
+
+
 class VisualStyle(StrEnum):
+    CARTOON = "cartoon"
+    ANIMATION_3D = "animation_3d"
+    ANIME = "anime"
+    ILLUSTRATED = "illustrated"
     CINEMATIC_DOCUMENTARY = "cinematic_documentary"
     HISTORICAL_REALISM = "historical_realism"
     DARK_MYSTERY = "dark_mystery"
-    ANIMATION_3D = "animation_3d"
-    ANIME = "anime"
     VINTAGE_DOCUMENTARY = "vintage_documentary"
     MINIMALIST_MOTION = "minimalist_motion"
     ARCHIVAL_NEWSPAPER = "archival_newspaper"
     PHOTOREALISTIC = "photorealistic"
-    ILLUSTRATED = "illustrated"
+
+    @property
+    def is_animated(self) -> bool:
+        return self in (VisualStyle.CARTOON, VisualStyle.ANIMATION_3D, VisualStyle.ANIME, VisualStyle.ILLUSTRATED)
 
 
 class StoryTone(StrEnum):
@@ -82,6 +95,11 @@ class StoryTone(StrEnum):
     DRAMATIC = "dramatic"
     LIGHTHEARTED = "lighthearted"
     INSPIRATIONAL = "inspirational"
+    FUNNY = "funny"
+    HEARTWARMING = "heartwarming"
+    ADVENTUROUS = "adventurous"
+    SPOOKY = "spooky"
+    WHIMSICAL = "whimsical"
 
 
 class VisualType(StrEnum):
@@ -232,6 +250,12 @@ class SceneAssetRole(StrEnum):
     NARRATION = "narration"
     TRANSCRIPT = "transcript"
     CLIP = "clip"
+
+
+class CharacterStatus(StrEnum):
+    DRAWING = "drawing"
+    READY = "ready"
+    FAILED = "failed"
 
 
 class SeriesStatus(StrEnum):

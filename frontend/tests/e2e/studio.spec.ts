@@ -30,12 +30,13 @@ test("create, edit, regenerate, render, preview and download a video", async ({ 
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: /Welcome back/ })).toBeVisible();
 
-  // One-screen creation, reviewing the storyboard before rendering
+  // One-screen creation, reviewing the script before rendering
   await page.goto("/create");
-  await page.getByRole("button", { name: "The lost colony of Roanoke" }).click();
-  await expect(page.getByLabel("What is the video about?")).toHaveValue("The lost colony of Roanoke");
+  await page.getByRole("button", { name: "How Venice was built on water" }).click();
+  await expect(page.getByLabel("Type an idea, or paste your own story")).toHaveValue("How Venice was built on water");
+  await expect(page.getByRole("button", { name: /True story or facts/ })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "30 s" }).click();
-  await page.getByRole("button", { name: "Review the storyboard before rendering" }).click();
+  await page.getByRole("button", { name: "Review the script before rendering" }).click();
 
   // Storyboard generated (script + storyboard)
   await expect(page.getByRole("button", { name: /^1\./ }).first()).toBeVisible({ timeout: 60_000 });
@@ -91,8 +92,42 @@ test("one line on the dashboard produces a finished video", async ({ page }) => 
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: /Welcome back/ })).toBeVisible();
 
-  await page.getByLabel("What is your next video about?").fill("The Great Emu War of 1932");
+  await page.getByLabel("Type an idea, or paste your own story").fill("The Great Emu War of 1932");
+  await page.getByRole("button", { name: /True story or facts/ }).click();
   await page.getByRole("button", { name: "Make my video" }).click();
   await expect(page).toHaveURL(/\/projects\/[0-9a-f-]+$/);
   await expect(page.getByRole("link", { name: "MP4" })).toBeVisible({ timeout: 240_000 });
+});
+
+test("a photo becomes a character who stars in a made-up story", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: /Welcome back/ })).toBeVisible();
+
+  await page.getByRole("link", { name: "Characters" }).click();
+  await page.getByRole("button", { name: "New character" }).first().click();
+  const dialog = page.getByRole("dialog", { name: "New character" });
+  await dialog.locator('input[type="file"]').setInputFiles("public/demo/still-portrait.jpg");
+  await dialog.getByLabel("Name").fill("Pip");
+  await dialog.getByLabel("How they look").fill("a cheerful explorer with a red scarf");
+  await dialog.getByRole("button", { name: "Cartoon" }).click();
+  await dialog.getByRole("button", { name: "Create from photo" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("Ready")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("img", { name: "Pip, Cartoon" })).toBeVisible();
+
+  await page.getByRole("link", { name: "Create" }).click();
+  const story =
+    "Pip found a map in her grandmother's attic. It showed an island that no atlas had ever printed. " +
+    "She packed a lantern, a compass and three apples, and rowed out at dawn. The fog parted like a curtain. " +
+    "On the shore stood a lighthouse with no door, humming a tune she somehow knew.";
+  await page.getByLabel("Type an idea, or paste your own story").fill(story);
+  await expect(page.getByText(/Your story \(\d+ words\)/)).toBeVisible();
+  await page.getByRole("button", { name: "Pip" }).click();
+  await page.getByRole("button", { name: /^Cartoon/ }).click();
+  await page.getByRole("button", { name: "Review the script before rendering" }).click();
+  await expect(page).toHaveURL(/\/projects\/[0-9a-f-]+$/);
+  await expect(page.getByRole("button", { name: /^1\./ }).first()).toBeVisible({ timeout: 60_000 });
 });

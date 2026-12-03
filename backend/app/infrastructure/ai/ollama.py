@@ -11,7 +11,7 @@ from pydantic import ValidationError
 from app.application.ports import ProviderHealth, T
 from app.core.errors import ProviderError, ProviderUnavailableError
 
-logger = logging.getLogger("narravo.ollama")
+logger = logging.getLogger("nouvid.ollama")
 
 
 class OllamaProvider:

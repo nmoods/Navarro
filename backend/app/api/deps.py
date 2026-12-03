@@ -6,7 +6,7 @@ import logging
 import uuid
 from collections.abc import Iterator
 from functools import lru_cache
-from typing import Annotated, TypeVar
+from typing import Annotated
 
 import jwt
 from fastapi import Depends, Request
@@ -22,9 +22,8 @@ from app.infrastructure.database.session import get_session_factory
 from app.infrastructure.providers import Providers, get_providers
 from app.infrastructure.storage.base import Storage, get_storage
 
-logger = logging.getLogger("narravo.auth")
+logger = logging.getLogger("nouvid.auth")
 _bearer = HTTPBearer(auto_error=False)
-M = TypeVar("M")
 
 
 def get_db() -> Iterator[Session]:
@@ -98,7 +97,7 @@ def get_current_user(
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
-def owned(session: Session, model: type[M], obj_id: uuid.UUID, user: User) -> M:
+def owned[M](session: Session, model: type[M], obj_id: uuid.UUID, user: User) -> M:
     """Fetch a row the user owns. Returns 404 (not 403) for other users' rows to avoid id enumeration."""
     obj = session.get(model, obj_id)
     if obj is None or getattr(obj, "user_id", None) != user.id:

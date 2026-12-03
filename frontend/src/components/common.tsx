@@ -1,17 +1,25 @@
 import { AlertTriangle, Pause, Play } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useProviders } from "@/hooks/queries";
 import { PROJECT_STATUS_LABEL } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "@/services/http";
+import type { Scene3DProps } from "./Scene3D";
+
+const Scene3DImpl = lazy(() => import("./Scene3D"));
+
+/** three.js stays out of the first bundle: the scene loads after the page is usable. */
+export function Scene3D(props: Scene3DProps) {
+  return <Suspense fallback={null}><Scene3DImpl {...props} /></Suspense>;
+}
 
 export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
   return (
-    <header className="mb-8 flex flex-wrap items-end justify-between gap-4">
+    <header className="mb-5 flex flex-wrap items-end justify-between gap-4">
       <div className="max-w-2xl">
-        <h1 className="text-3xl font-semibold text-text md:text-4xl">{title}</h1>
-        {description && <p className="mt-2 text-subtle">{description}</p>}
+        <h1 className="text-2xl font-semibold text-text md:text-3xl">{title}</h1>
+        {description && <p className="mt-1 text-sm text-subtle">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
     </header>
@@ -20,7 +28,7 @@ export function PageHeader({ title, description, actions }: { title: string; des
 
 export function EmptyState({ title, body, action }: { title: string; body: string; action?: ReactNode }) {
   return (
-    <div className="flex flex-col items-start gap-3 rounded-xl border border-dashed border-line-strong p-8">
+    <div className="flex flex-col items-start gap-3 rounded-xl border border-dashed border-line-strong p-5">
       <h3 className="text-lg font-semibold">{title}</h3>
       <p className="max-w-md text-sm text-subtle">{body}</p>
       {action}
@@ -113,7 +121,7 @@ export function ProviderBanner({ kinds }: { kinds?: string[] }) {
     research: "fact checking (Wikipedia)",
   };
   return (
-    <div className="mb-6 rounded-lg border border-warn/30 bg-warn/5 p-3 text-sm text-subtle">
+    <div className="mb-4 rounded-lg border border-warn/30 bg-warn/5 p-3 text-sm text-subtle">
       {down.length > 0 && (
         <p>
           <span className="text-warn">Offline: {down.map((p) => names[p.kind] ?? p.name).join(", ")}.</span>{" "}

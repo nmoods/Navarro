@@ -1,6 +1,6 @@
 # Project status
 
-_Last updated: 2026-11-10_
+_Last updated: 2026-11-13_
 
 “Verified” means exercised by an automated test or a real run on the dev machine (i7-10700, 32 GB RAM,
 no GPU, Windows 11). Nothing below is marked complete unless it ran.
@@ -28,16 +28,34 @@ no GPU, Windows 11). Nothing below is marked complete unless it ran.
 | Subtitles | SRT/WebVTT export from aligned word timings | `test_create_edit_regenerate_render_download` |
 | Ops | Docker Compose (lite/full/GPU), setup/start scripts for Windows/macOS/Linux, Supabase RLS SQL, docs | Windows scripts run end to end |
 
+## 2026-11-13: NouVid, any genre, characters
+
+| Area | Change | Evidence |
+|---|---|---|
+| Name | NaRRAVO -> NouVid everywhere: UI, API title, env prefix `NOUVID_`, logs, refresh cookie (`nouvid_refresh`; everyone signs in once more), SQLite file `var/nouvid.db` | `git grep -i narravo` only matches `docs/research` (historical) |
+| Story kinds | `story_kind` fiction / factual. Only factual stories are researched and fact-checked; made-up stories never get maps, timelines, charts or front pages (enforced in direction polish, not left to the LLM) | `test_made_up_story_with_cast_skips_research_and_puts_the_cast_in_scenes` |
+| Own story | Paste up to 6,000 characters: adapted to length keeping plot and names, or narrated verbatim (`use_exact_words`) | `test_pasted_story_word_for_word`, `test_verbatim_story_keeps_every_word` |
+| Characters | Library (`/characters`), cast per project (max 4), photo -> character via OpenVINO image-to-image at strength 0.5 (~25 s on the i7-10700), procedural cartoon filter when no AI engine can restyle; cast appearance + seed in every scene prompt; portrait scenes restyled from the reference portrait | `tests/test_characters.py` (10), manual OpenVINO run on a generated face |
+| UX | One composer on Create (idea or story, kind, look, cast, length, format, one button); New video page = composer + More options + template links; navigation: Create / My videos / Characters + collapsed More tools; dashboard stats, activity and exports list removed | e2e `a photo becomes a character who stars in a made-up story` |
+| Engineering | No published default JWT secret (generated into `var/jwt-secret`); worker pool no longer loses exceptions; uploads processed off the event loop; storage deleted only after commit; password change revokes other sessions; FFmpeg stderr no longer an undrained pipe; escaped JSON in rate-limit responses and idle-bucket eviction; route error screen; sign-in survives API restarts; ruff clean at the codebase's real 140-char convention | backend 33 tests, frontend 15 unit tests |
+
 ## In progress / partially verified
 
 | Item | State |
 |---|---|
-| Fact checking against Wikipedia | Works when `NARRAVO_RESEARCH_CONTACT` is set (Wikimedia blocks requests without a contact in the User-Agent); set to the project repo URL in this machine's `backend/.env`. Checks up to 3 claims per script. Without a contact, claims stay “Not checked” and the UI says why. |
+| Fact checking against Wikipedia | Works when `NOUVID_RESEARCH_CONTACT` is set (Wikimedia blocks requests without a contact in the User-Agent); set to the project repo URL in this machine's `backend/.env`. Checks up to 3 claims per script. Without a contact, claims stay “Not checked” and the UI says why. |
 | Docker images | Written, not built on this machine (Docker is not installed here). |
 | Supabase / R2 deployment | Code paths implemented (JWKS auth, RLS SQL, S3-compatible storage); not exercised against live accounts. |
 | macOS/Linux setup script | Written; only the Windows script was executed. |
 
 ## Outstanding
+
+* Audit items not done on 2026-11-13: Supabase first-login race (check-then-insert), one-active-job-per-project
+  check is not atomic, storage objects orphaned when a job rolls back, voice-preview per-user quota, trusted
+  `X-Forwarded-For` for rate limiting behind a proxy, business logic still in some routes (dashboard is trimmed;
+  refresh rotation, idea-to-project and TTS preview caching remain in routes).
+* Character likeness is image-to-image from one portrait, not identity-preserving (no IP-Adapter/InstantID in the
+  OpenVINO stack yet); wide shots with a character rely on the text description and a shared seed.
 
 * Depth estimation model (e.g. Depth-Anything-V2-Small, Apache-2.0) as an optional upgrade to the heuristic parallax depth.
 * Per-user storage quota and CPU-time quota for public multi-tenant hosting.
@@ -71,9 +89,9 @@ worker process; deterministic narration split; default API port 8010.
 
 ## Decisions
 
-1. **Product name**: renamed from ReelForge AI to **NaRRAVO** on 2026-11-10 (reelforgeai.io sells a near-identical
+1. **Product name**: renamed from ReelForge AI to **NouVid** on 2026-11-10 (reelforgeai.io sells a near-identical
    product). Name check in `docs/research/market-positioning.md`: no AI video product called Narravo found;
-   narravo.com belongs to an unrelated brokerage. EU/UK trademark registers not yet searched.
+   nouvid.com belongs to an unrelated brokerage. EU/UK trademark registers not yet searched.
 2. **Wikimedia contact**: the owner chose the GitHub repo URL (`https://github.com/nmoods/Navarro`), stored in
    the git-ignored `backend/.env`.
 3. **Project licence**: still open. MIT is a placeholder for the main code (the TTS worker is GPL-3.0).

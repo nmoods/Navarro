@@ -18,8 +18,8 @@ def _email() -> str:
 # ---- authentication ------------------------------------------------------------------------------------
 def test_concurrent_refresh_within_grace_window_is_not_theft(client) -> None:  # type: ignore[no-untyped-def]
     register(client, _email())
-    cookie = client.cookies.get("nv_refresh")
-    hdr = {"X-Requested-With": "narravo", "Cookie": f"nv_refresh={cookie}"}
+    cookie = client.cookies.get("nouvid_refresh")
+    hdr = {"X-Requested-With": "nouvid", "Cookie": f"nouvid_refresh={cookie}"}
     client.cookies.clear()
     first = client.post("/api/v1/auth/refresh", headers=hdr)
     client.cookies.clear()
@@ -38,25 +38,26 @@ def test_register_login_refresh_rotation_and_reuse_detection(client, monkeypatch
 
     login = client.post("/api/v1/auth/login", json={"email": email, "password": "Sup3r-secret-pass"})
     assert login.status_code == 200
-    old_cookie = client.cookies.get("nv_refresh")
+    old_cookie = client.cookies.get("nouvid_refresh")
     assert client.post("/api/v1/auth/refresh").status_code == 403  # CSRF header required
-    refreshed = client.post("/api/v1/auth/refresh", headers={"X-Requested-With": "narravo"})
+    refreshed = client.post("/api/v1/auth/refresh", headers={"X-Requested-With": "nouvid"})
     assert refreshed.status_code == 200 and refreshed.json()["access_token"]
     # replaying the rotated (old) refresh token revokes the whole token family
-    new_cookie = client.cookies.get("nv_refresh")
+    new_cookie = client.cookies.get("nouvid_refresh")
     assert new_cookie and new_cookie != old_cookie
     client.cookies.clear()
-    replay = client.post("/api/v1/auth/refresh", headers={"X-Requested-With": "narravo", "Cookie": f"nv_refresh={old_cookie}"})
+    replay = client.post("/api/v1/auth/refresh", headers={"X-Requested-With": "nouvid", "Cookie": f"nouvid_refresh={old_cookie}"})
     assert replay.status_code == 401
     # ...and the legitimately rotated token is now revoked too (family revocation)
     client.cookies.clear()
-    after = client.post("/api/v1/auth/refresh", headers={"X-Requested-With": "narravo", "Cookie": f"nv_refresh={new_cookie}"})
+    after = client.post("/api/v1/auth/refresh", headers={"X-Requested-With": "nouvid", "Cookie": f"nouvid_refresh={new_cookie}"})
     assert after.status_code == 401
 
 
 def test_weak_password_and_duplicate_email_rejected(client) -> None:  # type: ignore[no-untyped-def]
     assert client.post("/api/v1/auth/register", json={"email": _email(), "password": "short", "display_name": "x"}).status_code == 422
-    assert client.post("/api/v1/auth/register", json={"email": _email(), "password": "alllowercaseletters", "display_name": "x"}).status_code == 422
+    weak = {"email": _email(), "password": "alllowercaseletters", "display_name": "x"}
+    assert client.post("/api/v1/auth/register", json=weak).status_code == 422
     email = _email()
     register(client, email)
     dup = client.post("/api/v1/auth/register", json={"email": email.upper(), "password": "Sup3r-secret-pass", "display_name": "x"})
@@ -180,8 +181,10 @@ def test_upload_validation(client) -> None:  # type: ignore[no-untyped-def]
 
 def test_story_dna_and_series_flow(client, worker) -> None:  # type: ignore[no-untyped-def]
     h = register(client, _email())
-    dna = client.post("/api/v1/story-dna", json={"name": "Dark History", "visual_style": "dark_mystery", "color_palette": ["#101020", "#A78BFA"],
-                                                 "caption_style": {"font": "Anton", "animation": "word_pop"}, "brand": {"handle": "@darkhist"}}, headers=h)
+    dna = client.post("/api/v1/story-dna", json={
+        "name": "Dark History", "visual_style": "dark_mystery", "color_palette": ["#101020", "#A78BFA"],
+        "caption_style": {"font": "Anton", "animation": "word_pop"}, "brand": {"handle": "@darkhist"},
+    }, headers=h)
     assert dna.status_code == 201
     bad_font = client.post("/api/v1/story-dna", json={"name": "x", "caption_style": {"font": "Comic Sans"}}, headers=h)
     assert bad_font.status_code == 422
@@ -208,3 +211,20 @@ def test_options_and_provider_health(client) -> None:  # type: ignore[no-untyped
     assert "historical_map" in opts["visual_types"] and "Anton" in opts["fonts"]
     health = client.get("/api/v1/system/providers", headers=h).json()
     assert all(p["is_test_double"] for p in health if p["kind"] in ("llm", "tts"))
+
+
+def test_password_change_signs_out_other_sessions(client) -> None:  # type: ignore[no-untyped-def]
+    email = _email()
+    h = register(client, email)
+    stolen = client.cookies.get("nouvid_refresh")
+    resp = client.post("/api/v1/account/password", json={"current_password": "Sup3r-secret-pass", "new_password": "N3w-secret-pass!"},
+                       headers=h)  # fmt: skip
+    assert resp.status_code == 204, resp.text
+    replay = client.post("/api/v1/auth/refresh", headers={"X-Requested-With": "nouvid", "Cookie": f"nouvid_refresh={stolen}"})
+    assert replay.status_code == 401
+    current = client.cookies.get("nouvid_refresh")
+    ok = client.post("/api/v1/auth/refresh", headers={"X-Requested-With": "nouvid", "Cookie": f"nouvid_refresh={current}"})
+    assert ok.status_code == 200
+    weak = client.post("/api/v1/account/password", json={"current_password": "N3w-secret-pass!", "new_password": "alllowercaseletters"},
+                       headers={"Authorization": f"Bearer {ok.json()['access_token']}"})  # fmt: skip
+    assert weak.status_code == 422

@@ -1,5 +1,6 @@
 import type {
   CaptionStyle,
+  Character,
   Dashboard,
   Episode,
   Export,
@@ -20,6 +21,7 @@ import type {
   Series,
   StoryDna,
   Storyboard,
+  StoryKind,
   Template,
   User,
   Voice,
@@ -28,7 +30,12 @@ import type {
 import { api, blobUrl } from "./http";
 
 export type ProjectCreateInput = {
-  topic: string;
+  /** An idea; optional when `story_text` (the creator's own story) is given. */
+  topic?: string;
+  story_text?: string;
+  story_kind?: StoryKind;
+  use_exact_words?: boolean;
+  character_ids?: string[];
   title?: string;
   language: string;
   duration_seconds: number;
@@ -123,6 +130,24 @@ export const scenesApi = {
   },
   history: (id: string, role: "image" | "narration" = "image") => api<SceneAsset[]>(`/scenes/${id}/assets?role=${role}`),
   restore: (id: string, linkId: string) => api<Scene>(`/scenes/${id}/assets/${linkId}/restore`, { method: "POST" }),
+};
+
+export type CharacterInput = { name: string; description: string; visual_style: string; photo?: File | null };
+
+export const charactersApi = {
+  list: () => api<Character[]>("/characters"),
+  /** One request: name, look and an optional photo, which is turned into the character in the chosen style. */
+  create: ({ name, description, visual_style, photo }: CharacterInput) => {
+    const form = new FormData();
+    form.append("name", name);
+    form.append("description", description);
+    form.append("visual_style", visual_style);
+    if (photo) form.append("photo", photo);
+    return api<Character>("/characters", { method: "POST", form });
+  },
+  update: (id: string, body: Partial<Pick<Character, "name" | "description" | "visual_style">> & { redraw?: boolean }) =>
+    api<Character>(`/characters/${id}`, { method: "PATCH", body }),
+  remove: (id: string) => api<void>(`/characters/${id}`, { method: "DELETE" }),
 };
 
 export const jobsApi = {

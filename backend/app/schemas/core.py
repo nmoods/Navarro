@@ -6,7 +6,15 @@ import uuid
 from datetime import date, datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 from app.domain.enums import (
     AspectRatio,
@@ -18,6 +26,7 @@ from app.domain.enums import (
     MusicMood,
     Platform,
     SoundEffect,
+    StoryKind,
     StoryTone,
     Transition,
     VisualStyle,
@@ -41,6 +50,13 @@ class Page[T](BaseModel):
 
 
 # ---- auth -----------------------------------------------------------------------------------------------
+def password_strength(value: str) -> str:
+    classes = sum(any(f(c) for c in value) for f in (str.islower, str.isupper, str.isdigit, lambda c: not c.isalnum()))
+    if classes < 3:
+        raise ValueError("Use at least three of: lowercase, uppercase, digits, symbols")
+    return value
+
+
 class RegisterIn(BaseModel):
     email: EmailStr
     password: str = Field(min_length=10, max_length=128)
@@ -48,11 +64,8 @@ class RegisterIn(BaseModel):
 
     @field_validator("password")
     @classmethod
-    def _strength(cls, v: str) -> str:
-        classes = sum(any(f(c) for c in v) for f in (str.islower, str.isupper, str.isdigit, lambda c: not c.isalnum()))
-        if classes < 3:
-            raise ValueError("Use at least three of: lowercase, uppercase, digits, symbols")
-        return v
+    def _strength(cls, value: str) -> str:
+        return password_strength(value)
 
 
 class LoginIn(BaseModel):
@@ -84,6 +97,11 @@ class ProfileUpdate(BaseModel):
 class PasswordChange(BaseModel):
     current_password: str = Field(max_length=128)
     new_password: str = Field(min_length=10, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def _strength(cls, value: str) -> str:
+        return password_strength(value)
 
 
 # ---- captions & project settings -------------------------------------------------------------------------
@@ -125,8 +143,18 @@ class MusicSettings(BaseModel):
     track_id: uuid.UUID | None = None
 
 
+StoryText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=20, max_length=6000)]
+MAX_STORY_TOPIC = 200
+
+
 class ProjectCreate(BaseModel):
-    topic: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=500)]
+    """An idea (``topic``) or the creator's own story (``story_text``); at least one is required."""
+
+    topic: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=500)] | None = None
+    story_text: StoryText | None = None
+    story_kind: StoryKind = StoryKind.FACTUAL
+    use_exact_words: bool = False
+    character_ids: list[uuid.UUID] = Field(default_factory=list, max_length=4)
     title: ShortText | None = None
     language: Annotated[str, StringConstraints(pattern=r"^[a-z]{2}$")] = "en"
     duration_seconds: Literal[30, 45, 60, 90] = 60
@@ -145,6 +173,15 @@ class ProjectCreate(BaseModel):
     auto_produce: bool = False
     hook_style: str | None = None
 
+    @model_validator(mode="after")
+    def _idea_or_story(self) -> ProjectCreate:
+        if not self.topic and not self.story_text:
+            raise ValueError("Describe an idea or paste a story")
+        if not self.topic and self.story_text:
+            first_line = self.story_text.split("\n", 1)[0]
+            self.topic = first_line[:MAX_STORY_TOPIC].strip()
+        return self
+
 
 class ProjectSettingsUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -156,6 +193,8 @@ class ProjectSettingsUpdate(BaseModel):
     platform: Platform | None = None
     visual_style: VisualStyle | None = None
     story_tone: StoryTone | None = None
+    story_kind: StoryKind | None = None
+    use_exact_words: bool | None = None
     voice_id: Annotated[str, StringConstraints(pattern=r"^[a-z_:.,0-9]{2,120}$")] | None = None
     voice_speed: float | None = Field(default=None, ge=0.5, le=2.0)
     caption_style: CaptionStyleIn | None = None
@@ -174,6 +213,8 @@ class ProjectSettingsOut(Out):
     platform: str
     visual_style: str
     story_tone: str
+    story_kind: str
+    use_exact_words: bool
     voice_id: str
     voice_speed: float
     caption_style: dict
@@ -187,6 +228,7 @@ class ProjectOut(Out):
     id: uuid.UUID
     title: str
     topic: str
+    source_text: str | None = None
     status: str
     series_id: uuid.UUID | None
     story_dna_id: uuid.UUID | None
@@ -195,6 +237,7 @@ class ProjectOut(Out):
     created_at: datetime
     updated_at: datetime
     settings: ProjectSettingsOut | None = None
+    character_ids: list[uuid.UUID] = []
 
 
 # ---- scenes ----------------------------------------------------------------------------------------------
@@ -549,3 +592,28 @@ class IdeaOut(Out):
 class SuggestIn(BaseModel):
     theme: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=300)]
     count: int = Field(default=6, ge=1, le=12)
+
+
+# ---- Characters --------------------------------------------------------------------------------------------
+CharacterName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+CharacterLook = Annotated[str, StringConstraints(strip_whitespace=True, max_length=400)]
+
+
+class CharacterUpdate(BaseModel):
+    name: CharacterName | None = None
+    description: CharacterLook | None = None
+    visual_style: VisualStyle | None = None
+    redraw: bool = False
+
+
+class CharacterOut(Out):
+    id: uuid.UUID
+    name: str
+    description: str
+    visual_style: str
+    status: str
+    has_photo: bool = False
+    portrait_url: str | None = None
+    last_error: str | None
+    created_at: datetime
+    updated_at: datetime

@@ -1,6 +1,6 @@
 # Third-party notices
 
-NaRRAVO bundles or downloads the following components. Full verdicts and sources are in
+NouVid bundles or downloads the following components. Full verdicts and sources are in
 `docs/research/license-audit.md`.
 
 | Component | Licence | How it is used | Obligations |
@@ -30,4 +30,4 @@ NaRRAVO bundles or downloads the following components. Full verdicts and sources
 | Natural Earth 1:110m vectors | Public domain | maps and offline geocoding | none (attribution appreciated) |
 | Wikipedia content | CC BY-SA 4.0 | short excerpts used for fact-checking; links shown to users | attribute with links (done in the UI) |
 
-Music and sound effects are generated procedurally by NaRRAVO and are not third-party works.
+Music and sound effects are generated procedurally by NouVid and are not third-party works.

@@ -84,3 +84,12 @@ describe("Timeline", () => {
     expect(useEditor.getState().selectedId).toBe(scenes[1].id);
   });
 });
+
+describe("Scene3D", () => {
+  it("renders an empty decorative box when WebGL is unavailable", async () => {
+    const { default: Scene3D } = await import("@/components/Scene3D");
+    const { container } = render(<Scene3D variant="hero" />);
+    expect(container.firstElementChild).toHaveAttribute("aria-hidden", "true");
+    expect(container.querySelector("canvas")).toBeNull();
+  });
+});

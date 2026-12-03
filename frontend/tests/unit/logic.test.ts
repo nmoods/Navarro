@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { registerSchema } from "@/features/auth/AuthPages";
 import { planTimeline } from "@/features/editor/editorStore";
-import { createSchema } from "@/features/video-generator/CreateVideoPage";
+import { DEFAULT_LOOK, STORY_MIN_WORDS, narrationSeconds, wordCount } from "@/features/video-generator/looks";
 import { isTerminal, label, timecode } from "@/lib/format";
 import { scene } from "./fixtures";
 
@@ -50,13 +50,20 @@ describe("form validation", () => {
     expect(registerSchema.safeParse({ display_name: "A", email: "a@b.co", password: "alllowercaseletters" }).success).toBe(false);
     expect(registerSchema.safeParse({ display_name: "A", email: "a@b.co", password: "Good-Password-1" }).success).toBe(true);
   });
-  it("requires a meaningful topic", () => {
-    const base = {
-      language: "en", duration_seconds: 60, aspect_ratio: "9:16", platform: "tiktok", visual_style: "anime", story_tone: "documentary",
-      voice_id: "am_michael", voice_speed: 1, caption_animation: "karaoke", story_dna_id: null, music_mood: "auto", sfx_enabled: true,
-      fact_check_enabled: true,
-    };
-    expect(createSchema.safeParse({ ...base, topic: "x" }).success).toBe(false);
-    expect(createSchema.safeParse({ ...base, topic: "The Roanoke colony" }).success).toBe(true);
+});
+
+describe("composer", () => {
+  it("treats long text as the creator's own story and short text as an idea", () => {
+    expect(wordCount("  A shy robot   who dances ")).toBe(5);
+    expect(wordCount("")).toBe(0);
+    const story = Array.from({ length: STORY_MIN_WORDS }, (_, i) => `word${i}`).join(" ");
+    expect(wordCount(story)).toBe(STORY_MIN_WORDS);
+  });
+  it("estimates narration length at the voice's pace", () => {
+    expect(narrationSeconds(245)).toBe(100);
+  });
+  it("starts made-up stories animated and true stories cinematic", () => {
+    expect(DEFAULT_LOOK.fiction).toBe("animation_3d");
+    expect(DEFAULT_LOOK.factual).toBe("cinematic_documentary");
   });
 });

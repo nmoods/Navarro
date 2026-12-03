@@ -6,6 +6,7 @@ dates, a map with no places), repeat one camera move, or skip atmosphere entirel
 * fills visual data from the scene's own narration (years -> timeline, known places -> map, numbers ->
   infographic, quotes -> kinetic lines), using only facts present in the approved text;
 * downgrades a procedural visual to an image-based one when there is still nothing to show;
+* keeps made-up stories pictorial: maps, timelines, charts and front pages are for facts;
 * varies camera moves and adds style-appropriate atmosphere when the model left them flat;
 * never changes narration.
 """
@@ -19,7 +20,11 @@ from app.domain.story import Place, SceneDraft, Statistic, StoryboardDraft, Time
 from app.media.visuals.geo import _gazetteer, _norm
 
 _YEAR = re.compile(r"\b(1[0-9]{3}|20[0-4][0-9])\b")
-_NUMBER = re.compile(r"\b(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(%|percent|million|thousand|km|miles|people|settlers|soldiers|years|days|ships)?(?!\w)", re.I)
+_NUMBER = re.compile(
+    r"\b(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*"
+    r"(%|percent|million|thousand|km|miles|people|settlers|soldiers|years|days|ships)?(?!\w)",
+    re.I,
+)
 _WORD_NUMBERS = {"hundred": 100, "thousand": 1000, "million": 1_000_000}
 _STOP_LABEL = {"in", "on", "at", "by", "the", "a", "an", "of", "and", "to", "from", "was", "were", "for"}
 
@@ -29,12 +34,15 @@ STYLE_ATMOSPHERE: dict[str, list[tuple[Effect, ...]]] = {
     "archival_newspaper": [(Effect.FILM_GRAIN,), (Effect.DUST,)],
     "historical_realism": [(Effect.DUST,), (Effect.LIGHT_RAYS,), (Effect.SMOKE,), ()],
     "cinematic_documentary": [(Effect.LIGHT_RAYS,), (Effect.DUST,), (), (Effect.FOG,)],
+    "cartoon": [(), (Effect.BOKEH,), ()],
     "anime": [(Effect.BOKEH,), (Effect.LIGHT_RAYS,), ()],
     "animation_3d": [(Effect.BOKEH,), (), (Effect.LIGHT_RAYS,)],
     "illustrated": [(Effect.DUST,), (), (Effect.BOKEH,)],
     "photorealistic": [(), (Effect.LIGHT_RAYS,), (Effect.DUST,)],
     "minimalist_motion": [(), ()],
 }
+FACT_VISUALS = frozenset({VisualType.HISTORICAL_MAP, VisualType.TIMELINE, VisualType.INFOGRAPHIC, VisualType.COMPARISON,
+                          VisualType.NEWSPAPER})  # fmt: skip
 IMAGE_CAMERAS = [CameraMove.SLOW_ZOOM_IN, CameraMove.KEN_BURNS, CameraMove.PAN_RIGHT, CameraMove.DRAMATIC_PUSH_IN,
                  CameraMove.TILT_UP, CameraMove.PAN_LEFT, CameraMove.SLOW_ZOOM_OUT]  # fmt: skip
 
@@ -107,8 +115,10 @@ def kinetic_lines(text: str, max_lines: int = 3) -> list[str]:
     return lines
 
 
-def polish_scene(scene: SceneDraft, style: str, index: int, previous_camera: str | None) -> SceneDraft:
+def polish_scene(scene: SceneDraft, style: str, index: int, previous_camera: str | None, factual: bool = True) -> SceneDraft:
     vt = scene.visual_type
+    if not factual and vt in FACT_VISUALS:
+        vt = VisualType.CHARACTER_PORTRAIT if scene.characters else VisualType.CINEMATIC_IMAGE
     data = scene.visual_data.model_copy()
     text = scene.narration
     updates: dict = {}
@@ -137,8 +147,9 @@ def polish_scene(scene: SceneDraft, style: str, index: int, previous_camera: str
         vt = VisualType.CINEMATIC_IMAGE
     if vt is VisualType.NEWSPAPER and not data.headline:
         data.headline = scene.title[:90]
-    if vt is VisualType.KINETIC_TYPOGRAPHY and not data.kinetic_lines:
-        data.kinetic_lines = kinetic_lines(text)
+    if vt is VisualType.KINETIC_TYPOGRAPHY and (not data.kinetic_lines or any(len(x.split()) > 6 for x in data.kinetic_lines)):
+        # A long line has to shrink to fit the frame and becomes unreadable: re-break into short phrases.
+        data.kinetic_lines = kinetic_lines(" ".join(data.kinetic_lines) or text)
     updates["visual_type"], updates["visual_data"] = vt, data
 
     camera = scene.camera_movement
@@ -155,10 +166,10 @@ def polish_scene(scene: SceneDraft, style: str, index: int, previous_camera: str
     return scene.model_copy(update=updates)
 
 
-def polish_storyboard(board: StoryboardDraft, style: str) -> StoryboardDraft:
+def polish_storyboard(board: StoryboardDraft, style: str, factual: bool = True) -> StoryboardDraft:
     scenes, previous = [], None
     for i, scene in enumerate(board.scenes):
-        polished = polish_scene(scene, style, i, previous)
+        polished = polish_scene(scene, style, i, previous, factual)
         scenes.append(polished)
         previous = polished.camera_movement.value
     return StoryboardDraft(scenes=scenes)

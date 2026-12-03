@@ -8,9 +8,10 @@ import uuid
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
+from app.application.characters import cast_notes, project_cast
 from app.application.narrative import analyse
 from app.application.story_director import CreativeContext, StoryDirector
-from app.domain.enums import JobStatus, ProjectStatus
+from app.domain.enums import JobStatus, ProjectStatus, StoryKind
 from app.domain.story import SceneDraft
 from app.infrastructure.database.models import (
     ContentSeries,
@@ -47,7 +48,10 @@ def creative_context(session: Session, project: Project, hook_style: str | None 
     return CreativeContext(
         topic=project.topic, duration=s.duration_seconds, tone=s.story_tone, platform=s.platform, language=s.language,
         visual_style=s.visual_style, dna_notes=dna_notes, continuity=continuity, preferred_hook_style=hook_style,
-        forced_hook=forced_hook,
+        forced_hook=forced_hook, factual=s.story_kind == StoryKind.FACTUAL.value,
+        cast=cast_notes(cast := project_cast(session, project.id)), cast_names=tuple(c.name for c in cast),
+        source_text=project.source_text,
+        use_exact_words=s.use_exact_words,
     )  # fmt: skip
 
 
@@ -102,7 +106,8 @@ def generate_story(session: Session, director: StoryDirector, project: Project, 
     session.commit()
     cc = creative_context(session, project, hook_style, hook_text)
     research_ok = False
-    if project.settings.fact_check_enabled and director.research:
+    # Only true stories are researched; a made-up story or the creator's own text has nothing to look up.
+    if cc.factual and not cc.source_text and project.settings.fact_check_enabled and director.research:
         health = director.research.health()
         research_ok = health.available
         if not research_ok:
@@ -110,7 +115,8 @@ def generate_story(session: Session, director: StoryDirector, project: Project, 
     if research_ok:
         ctx.stage(JobStatus.SCRIPT_GENERATION, 3, "Researching the subject")
     reference, sources = director.gather_reference(cc.topic) if research_ok else ("", [])
-    ctx.stage(JobStatus.SCRIPT_GENERATION, 8, "Writing the story: hooks and narration")
+    writing = "Adapting your story" if cc.source_text else "Writing the story: hooks and narration"
+    ctx.stage(JobStatus.SCRIPT_GENERATION, 8, writing)
     draft = director.write_story(cc, reference)
     script = draft.to_script()
     claims = script.claims

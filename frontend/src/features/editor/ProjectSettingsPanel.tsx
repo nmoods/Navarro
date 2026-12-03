@@ -9,7 +9,7 @@ import { keys, useOptions } from "@/hooks/queries";
 import { label } from "@/lib/format";
 import { creativeApi, projectsApi, type ProjectUpdate } from "@/services/endpoints";
 import { errorMessage } from "@/services/http";
-import type { Project } from "@/types/api";
+import type { Project, StoryKind } from "@/types/api";
 
 function Pick({ id, value, items, onChange }: { id: string; value: string; items: { value: string; label: string }[]; onChange: (v: string) => void }) {
   return (
@@ -41,6 +41,9 @@ export function ProjectSettingsPanel({ project }: { project: Project }) {
       <p className="text-xs text-faint">Changes apply on the next render. Images and voice are only regenerated when their inputs change.</p>
       <Field label="Story DNA" htmlFor="dna">
         <Pick id="dna" value={project.story_dna_id ?? "none"} items={[{ value: "none", label: "None" }, ...(dna.data ?? []).map((d) => ({ value: d.id, label: d.name }))]} onChange={(v) => update.mutate({ story_dna_id: v === "none" ? null : v })} />
+      </Field>
+      <Field label="Kind of video" htmlFor="ps-kind" hint="Applies when the story is written again. Only true stories are researched and fact-checked.">
+        <Pick id="ps-kind" value={s.story_kind} items={opts(o?.story_kinds)} onChange={(v) => update.mutate({ story_kind: v as StoryKind })} />
       </Field>
       <Field label="Visual style" htmlFor="ps-style" hint="Changing the style regenerates AI images on the next render.">
         <Pick id="ps-style" value={s.visual_style} items={opts(o?.visual_styles)} onChange={(v) => update.mutate({ visual_style: v })} />

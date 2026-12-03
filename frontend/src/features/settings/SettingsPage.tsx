@@ -32,8 +32,8 @@ export default function SettingsPage() {
   return (
     <Page>
       <PageHeader title="Settings" />
-      <div className="grid gap-12">
-        <section id="ai" className="grid gap-4">
+      <div className="grid items-start gap-x-10 gap-y-8 lg:grid-cols-2">
+        <section id="ai" className="grid gap-4 lg:row-span-3">
           <div className="flex items-baseline justify-between">
             <h2 className="text-lg font-semibold">AI services</h2>
             <Button size="sm" variant="ghost" onClick={() => qc.invalidateQueries({ queryKey: keys.providers })}>Check again</Button>
@@ -53,7 +53,7 @@ export default function SettingsPage() {
           {providers.error ? <ErrorNotice error={providers.error} /> : null}
         </section>
 
-        <section className="grid max-w-lg gap-4">
+        <section className="grid gap-4">
           <h2 className="text-lg font-semibold">Profile</h2>
           <Field label="Display name" htmlFor="name"><Input id="name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} /></Field>
           <Field label="Default Story DNA" htmlFor="default-dna" hint="Used for ideas you turn into videos from the planner.">
@@ -69,7 +69,7 @@ export default function SettingsPage() {
         </section>
 
         {user?.auth_provider === "local" && (
-          <form className="grid max-w-lg gap-4" onSubmit={(e) => { e.preventDefault(); password.mutate(); }}>
+          <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); password.mutate(); }}>
             <h2 className="text-lg font-semibold">Password</h2>
             <Field label="Current password" htmlFor="cur"><Input id="cur" type="password" autoComplete="current-password" value={pw.current_password} onChange={(e) => setPw({ ...pw, current_password: e.target.value })} /></Field>
             <Field label="New password" htmlFor="new" hint="At least 10 characters, mixing letters, numbers or symbols."><Input id="new" type="password" autoComplete="new-password" value={pw.new_password} onChange={(e) => setPw({ ...pw, new_password: e.target.value })} /></Field>
@@ -78,7 +78,7 @@ export default function SettingsPage() {
           </form>
         )}
 
-        <section className="grid max-w-lg gap-3 rounded-xl border border-bad/30 p-5">
+        <section className="grid gap-3 rounded-xl border border-bad/30 p-5">
           <h2 className="text-lg font-semibold text-bad">Delete account</h2>
           <p className="text-sm text-subtle">Permanently deletes your account, every project and every generated or uploaded file. This cannot be undone.</p>
           <Field label={`Type ${user?.email} to confirm`} htmlFor="confirm"><Input id="confirm" value={confirm} onChange={(e) => setConfirm(e.target.value)} /></Field>

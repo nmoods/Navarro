@@ -35,7 +35,9 @@ def get_job(job_id: uuid.UUID, session: DbSession, user: CurrentUser) -> JobOut:
 @router.get("/jobs/{job_id}/logs", response_model=list[JobLogOut])
 def job_logs(job_id: uuid.UUID, session: DbSession, user: CurrentUser) -> list[JobLogOut]:
     owned(session, GenerationJob, job_id, user)
-    rows = session.scalars(select(GenerationJobLog).where(GenerationJobLog.job_id == job_id).order_by(GenerationJobLog.created_at).limit(500))
+    rows = session.scalars(
+        select(GenerationJobLog).where(GenerationJobLog.job_id == job_id).order_by(GenerationJobLog.created_at).limit(500)
+    )
     return [JobLogOut.model_validate(r) for r in rows]
 
 

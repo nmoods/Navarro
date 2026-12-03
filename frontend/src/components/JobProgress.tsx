@@ -2,6 +2,7 @@ import { Loader2, X } from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { Scene3D } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { JOB_STAGES, STAGE_LABEL, isTerminal, timecode } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -48,7 +49,9 @@ export function JobProgress({ job, compact = false }: { job: Job; compact?: bool
     <div className={cn("rounded-lg border border-line bg-surface", compact ? "p-3" : "p-4")} aria-live="polite">
       <div className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2">
-          {running && <Loader2 className="size-4 shrink-0 animate-spin text-beam" aria-hidden />}
+          {running && (compact
+            ? <Loader2 className="size-4 shrink-0 animate-spin text-beam" aria-hidden />
+            : <Scene3D variant="orb" speed={1 + job.progress / 25} className="size-10 shrink-0" />)}
           <p className="truncate text-sm text-text">{job.stage_message}</p>
         </div>
         <div className="flex items-center gap-2">

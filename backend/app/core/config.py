@@ -1,7 +1,8 @@
-"""Application settings, loaded from environment variables (prefix ``NARRAVO_``) and ``.env``."""
+"""Application settings, loaded from environment variables (prefix ``NOUVID_``) and ``.env``."""
 
 from __future__ import annotations
 
+import secrets
 import sys
 from enum import StrEnum
 from functools import lru_cache
@@ -32,20 +33,22 @@ class StorageBackendKind(StrEnum):
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_prefix="NARRAVO_",
+        env_prefix="NOUVID_",
         env_file=(BACKEND_ROOT.parent / ".env", BACKEND_ROOT / ".env"),
         extra="ignore",
     )
 
     app_env: AppEnv = AppEnv.DEVELOPMENT
-    app_name: str = "NaRRAVO"
+    app_name: str = "NouVid"
     public_api_url: str = "http://127.0.0.1:8010"
     log_level: str = "INFO"
 
-    database_url: str = f"sqlite:///{(BACKEND_ROOT / 'var' / 'narravo.db').as_posix()}"
+    database_url: str = f"sqlite:///{(BACKEND_ROOT / 'var' / 'nouvid.db').as_posix()}"
 
     auth_mode: AuthMode = AuthMode.LOCAL
-    jwt_secret: SecretStr = SecretStr("dev-only-insecure-secret-change-me-0123456789")
+    # Empty means "generate one": a random secret is created once and kept in var/jwt-secret (git-ignored), so
+    # no installation ever signs tokens with a value published in the source code. Production must set it.
+    jwt_secret: SecretStr = SecretStr("")
     access_token_minutes: int = 15
     refresh_token_days: int = 14
     supabase_url: str | None = None
@@ -124,21 +127,36 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _guard_production(self) -> Settings:
+        secret = self.jwt_secret.get_secret_value()
+        if self.app_env is AppEnv.PRODUCTION and len(secret) < 32:
+            raise ValueError("NOUVID_JWT_SECRET must be set to a random value of 32+ characters")
+        if not secret:
+            self.jwt_secret = SecretStr(_local_secret(BACKEND_ROOT / "var" / "jwt-secret"))
+        elif len(secret) < 32:
+            raise ValueError("NOUVID_JWT_SECRET must be at least 32 characters")
         if self.app_env is AppEnv.PRODUCTION:
-            secret = self.jwt_secret.get_secret_value()
-            if secret.startswith("dev-only") or len(secret) < 32:
-                raise ValueError("NARRAVO_JWT_SECRET must be set to a random value of 32+ characters")
             if any(p.startswith("fixture") for p in (self.llm_provider, self.image_provider, self.tts_provider)):
                 raise ValueError("Fixture (test) providers cannot be used in production")
             if "*" in self.cors_origins:
                 raise ValueError("Wildcard CORS origins are not allowed in production")
         if self.auth_mode is AuthMode.SUPABASE and not self.supabase_url:
-            raise ValueError("NARRAVO_SUPABASE_URL is required when auth_mode=supabase")
+            raise ValueError("NOUVID_SUPABASE_URL is required when auth_mode=supabase")
         return self
 
     @property
     def is_sqlite(self) -> bool:
         return self.database_url.startswith("sqlite")
+
+
+def _local_secret(path: Path) -> str:
+    """Read this installation's signing secret, creating it (owner-readable only) on first start."""
+    if path.is_file() and len(existing := path.read_text(encoding="utf-8").strip()) >= 32:
+        return existing
+    path.parent.mkdir(parents=True, exist_ok=True)
+    secret = secrets.token_urlsafe(48)
+    path.write_text(secret, encoding="utf-8")
+    path.chmod(0o600)
+    return secret
 
 
 @lru_cache

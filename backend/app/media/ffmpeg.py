@@ -6,13 +6,14 @@ import logging
 import re
 import shutil
 import subprocess
+import tempfile
 from collections.abc import Callable, Sequence
 from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
 
-logger = logging.getLogger("narravo.ffmpeg")
+logger = logging.getLogger("nouvid.ffmpeg")
 
 
 class FfmpegError(RuntimeError):
@@ -90,7 +91,8 @@ class FrameWriter:
             "-an", "-c:v", "libx264", "-preset", preset, "-crf", str(crf), "-pix_fmt", "yuv420p",
             "-threads", str(threads), "-movflags", "+faststart", str(path),
         ]  # fmt: skip
-        self._proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)  # noqa: S603
+        self._log = tempfile.TemporaryFile()  # noqa: SIM115 - closed in close()/abort()
+        self._proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=self._log)  # noqa: S603
 
     def write(self, frame: np.ndarray) -> None:
         if frame.shape != (self.height, self.width, 3) or frame.dtype != np.uint8:
@@ -109,17 +111,21 @@ class FrameWriter:
         except subprocess.TimeoutExpired as exc:
             self._proc.kill()
             raise FfmpegError("Encoder timed out") from exc
-        if self._proc.returncode != 0:
-            raise FfmpegError(self._stderr())
+        try:
+            if self._proc.returncode != 0:
+                raise FfmpegError(self._stderr())
+        finally:
+            self._log.close()
 
     def abort(self) -> None:
         if self._proc.poll() is None:
             self._proc.kill()
             self._proc.wait()
+        self._log.close()
 
     def _stderr(self) -> str:
-        data = self._proc.stderr.read() if self._proc.stderr else b""
-        return f"encoder failed: {data.decode(errors='replace')[-800:]}"
+        self._log.seek(0)
+        return f"encoder failed: {self._log.read().decode(errors='replace')[-800:]}"
 
     def __enter__(self) -> FrameWriter:
         return self

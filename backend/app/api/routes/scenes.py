@@ -7,17 +7,20 @@ import uuid
 from typing import Literal
 
 from fastapi import APIRouter, File, Request, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.api.deps import CurrentUser, DbSession, SettingsDep, StorageDep, audit, owned
 from app.api.presenters import scene_asset_history, scenes_out
-from app.application.assets import hash_inputs, store_bytes
-from app.application.production import attach
+from app.application.assets import attach, hash_inputs, store_bytes
 from app.application.story_service import current_storyboard
 from app.application.uploads import read_limited, validate_image
+from app.core.config import Settings
 from app.core.errors import ConflictError, NotFoundError, ValidationFailedError
 from app.domain.enums import ACTIVE_JOB_STATUSES, JobType
-from app.infrastructure.database.models import GenerationJob, MediaAsset, Project, Scene, SceneAsset
+from app.infrastructure.database.models import GenerationJob, MediaAsset, Project, Scene, SceneAsset, User
+from app.infrastructure.storage.base import Storage
 from app.schemas.core import (
     JobOut,
     RegenerateSceneIn,
@@ -136,10 +139,17 @@ def regenerate(scene_id: uuid.UUID, body: RegenerateSceneIn, session: DbSession,
 @router.post("/scenes/{scene_id}/image", response_model=SceneOut)
 async def upload_scene_image(scene_id: uuid.UUID, request: Request, session: DbSession, settings: SettingsDep,
                              storage: StorageDep, user: CurrentUser, file: UploadFile = File(...)) -> SceneOut:  # fmt: skip
-    scene, project = _scene(session, scene_id, user)
-    clean = validate_image(await read_limited(file, settings.max_upload_bytes), file.filename)
+    data = await read_limited(file, settings.max_upload_bytes)
+    # Decoding, re-encoding, storing and the database work all block: keep them off the event loop.
+    return await run_in_threadpool(_store_scene_image, scene_id, request, session, settings, storage, user, data, file.filename)
+
+
+def _store_scene_image(scene_id: uuid.UUID, request: Request, session: Session, settings: Settings, storage: Storage, user: User,
+                       data: bytes, filename: str | None) -> SceneOut:  # fmt: skip
+    scene, _ = _scene(session, scene_id, user)
+    clean = validate_image(data, filename)
     asset = store_bytes(session, storage, user_id=user.id, kind="image", source="uploaded", data=clean.data, mime=clean.mime,
-                        width=clean.width, height=clean.height, details={"original_name": (file.filename or "")[:120]})  # fmt: skip
+                        width=clean.width, height=clean.height, details={"original_name": (filename or "")[:120]})  # fmt: skip
     attach(session, scene, "image", asset, hash_inputs("upload", asset.sha256), "upload", {"locked": True})
     if scene.visual_type not in ("cinematic_image", "parallax", "character_portrait", "newspaper", "comparison"):
         scene.visual_type = "cinematic_image"

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { z } from "zod";
-import { ErrorNotice, Field } from "@/components/common";
+import { ErrorNotice, Field, Scene3D } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/stores/auth";
@@ -31,12 +31,13 @@ function AuthFrame({ title, children, footer }: { title: string; children: React
   return (
     <div className="grid min-h-dvh place-items-center px-4 py-10">
       <div className="beam-glow pointer-events-none fixed inset-0 -z-10 opacity-60" aria-hidden />
-      <main id="main" className="w-full max-w-sm">
-        <Link to="/" className="mb-10 flex items-center gap-2 font-heading text-lg font-semibold">
-          <Clapperboard className="size-5 text-uv" aria-hidden /> NaRRAVO
+      <Scene3D variant="hero" className="pointer-events-none fixed inset-0 -z-10" />
+      <main id="main" className="w-full max-w-sm rounded-2xl border border-line bg-surface/80 p-6 backdrop-blur">
+        <Link to="/" className="mb-6 flex items-center gap-2 font-heading text-lg font-semibold">
+          <Clapperboard className="size-5 text-uv" aria-hidden /> NouVid
         </Link>
         <h1 className="text-3xl font-semibold">{title}</h1>
-        <div className="mt-8">{children}</div>
+        <div className="mt-5">{children}</div>
         <p className="mt-6 text-sm text-subtle">{footer}</p>
       </main>
     </div>

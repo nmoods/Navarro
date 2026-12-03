@@ -1,5 +1,6 @@
 """Import every model so ``Base.metadata`` is complete for Alembic and tests."""
 
+from app.infrastructure.database.models.characters import Character, ProjectCharacter
 from app.infrastructure.database.models.creative import (
     MusicTrack,
     SoundEffectAsset,
@@ -22,6 +23,7 @@ from app.infrastructure.database.models.projects import (
 
 __all__ = [
     "AuditLog",
+    "Character",
     "ContentIdea",
     "ContentSeries",
     "GenerationJob",
@@ -30,6 +32,7 @@ __all__ = [
     "MusicTrack",
     "Profile",
     "Project",
+    "ProjectCharacter",
     "ProjectSettings",
     "RefreshToken",
     "Scene",

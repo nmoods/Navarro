@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from app.application.production import current_asset
+from app.application.assets import current_asset
 from app.application.story_service import current_storyboard
 from app.core.errors import ConflictError
 from app.infrastructure.database.models import Project

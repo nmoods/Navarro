@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 import os
+import shutil
 import socket
 import threading
 import time
@@ -28,7 +29,7 @@ from app.workers import queue
 from app.workers.context import JobContext, JobTimeoutError
 from app.workers.handlers import HANDLERS, on_job_finished
 
-logger = logging.getLogger("narravo.worker")
+logger = logging.getLogger("nouvid.worker")
 
 
 class Worker:
@@ -41,7 +42,7 @@ class Worker:
         self._thread: threading.Thread | None = None
 
     def start_background(self) -> None:
-        self._thread = threading.Thread(target=self.run_forever, name="narravo-worker", daemon=True)
+        self._thread = threading.Thread(target=self.run_forever, name="nouvid-worker", daemon=True)
         self._thread.start()
 
     def stop(self) -> None:
@@ -77,15 +78,21 @@ class Worker:
         return True
 
     def _run_and_release(self, job_id: uuid.UUID) -> None:
+        """Pool entry point. Nothing awaits the pool's futures, so an error escaping here would vanish silently:
+        log it instead. The job row stays claimed, and stale-job recovery hands it out again."""
         try:
             self.execute(job_id)
+        except Exception:
+            logger.exception("job %s: bookkeeping failed after the handler ran", job_id)
         finally:
             self._slots.release()
 
     def execute(self, job_id: uuid.UUID) -> JobStatus:
         with self.factory() as session:
             job = session.get(GenerationJob, job_id)
-            assert job is not None
+            if job is None:  # deleted with its project between claim and start
+                logger.info("job %s disappeared before it started", job_id)
+                return JobStatus.CANCELLED
             ctx = JobContext(job_id, self.factory, job.timeout_seconds, status=JobStatus(job.status))
             handler = HANDLERS.get(job.job_type)
             status, error, retry, result = JobStatus.FAILED, None, False, {}
@@ -120,7 +127,11 @@ class Worker:
                 session.expire_all()
                 job = session.get(GenerationJob, job_id)
                 if job is not None:
-                    on_job_finished(session, job, final, error)
+                    try:
+                        on_job_finished(session, job, final, error)
+                    except Exception:  # the job itself is already recorded; only the roll-up failed
+                        session.rollback()
+                        logger.exception("job %s: status roll-up failed", job_id)
             logger.info("job %s -> %s", job_id, final.value)
             return final
 
@@ -133,15 +144,18 @@ class Worker:
 
 
 def cleanup_work_dir(root: Path, max_age_hours: float = 24, clip_cache_max_gb: float = 5.0) -> None:
-    """Delete stale temp job folders and trim the clip cache (oldest first)."""
-    import shutil
-
+    """Delete stale temp job folders and old voice previews, and trim the clip cache (oldest first)."""
     cutoff = time.time() - max_age_hours * 3600
     jobs = root / "jobs"
     if jobs.exists():
         for d in jobs.iterdir():
             if d.is_dir() and d.stat().st_mtime < cutoff:
                 shutil.rmtree(d, ignore_errors=True)
+    previews = root / "voice-previews"
+    if previews.exists():
+        for f in previews.iterdir():
+            if f.is_file() and f.stat().st_mtime < cutoff:
+                f.unlink(missing_ok=True)
     clips = root / "clips"
     if clips.exists():
         files = sorted(clips.glob("*.mp4"), key=lambda p: p.stat().st_atime)

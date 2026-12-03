@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# NaRRAVO - full local AI setup for macOS / Linux. Installs under <repo>/.runtime (git-ignored).
+# NouVid - full local AI setup for macOS / Linux. Installs under <repo>/.runtime (git-ignored).
 #   ./infrastructure/scripts/setup-ai.sh [--with-comfy] [--skip-ollama] [--model qwen3.5:4b]
 # Images use OpenVINO on the CPU by default. ComfyUI is installed with --with-comfy or when an NVIDIA GPU is
 # present (Apple Silicon users who want GPU images should pass --with-comfy).

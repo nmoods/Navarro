@@ -4,7 +4,9 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Page } from "@/app/AppShell";
 import { EmptyState, ErrorNotice, PageHeader } from "@/components/common";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { keys } from "@/hooks/queries";
 import { bytes, label, relativeTime, timecode } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -39,10 +41,10 @@ export default function MediaPage() {
   });
 
   return (
-    <Page wide>
+    <Page>
       <PageHeader
         title="Media library"
-        description="Everything NaRRAVO generated for you, plus your own images and music. Files are private to your account."
+        description="Everything NouVid generated for you, plus your own images and music. Files are private to your account."
         actions={
           <>
             <input ref={imageInput} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => e.target.files?.[0] && upload.mutate({ file: e.target.files[0], purpose: "image" })} />
@@ -62,8 +64,11 @@ export default function MediaPage() {
         ))}
       </div>
       {media.error ? <ErrorNotice error={media.error} /> : null}
+      {kind === "video" && exports.error ? <ErrorNotice error={exports.error} /> : null}
 
-      {kind === "video" ? (
+      {(kind === "video" ? exports.isPending : media.isPending) ? (
+        <div className="grid grid-cols-3 gap-4 sm:grid-cols-5 lg:grid-cols-8">{Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="frame-916 w-full" />)}</div>
+      ) : kind === "video" ? (
         exports.data?.length ? (
           <ul className="grid grid-cols-2 gap-5 sm:grid-cols-4 lg:grid-cols-6">
             {exports.data.map((e) => (
@@ -88,9 +93,21 @@ export default function MediaPage() {
                 )}
                 <p className="mt-1 truncate text-xs text-subtle">{m.original_name ?? label(m.source)}</p>
                 <p className="text-[11px] text-faint">{label(m.source)} · {bytes(m.size_bytes)}</p>
-                <button type="button" onClick={() => remove.mutate(m.id)} aria-label="Delete file" className="absolute right-1 top-1 rounded bg-ink/80 p-1 text-subtle opacity-0 hover:text-bad focus:opacity-100 group-hover:opacity-100">
-                  <Trash2 className="size-3.5" />
-                </button>
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <button type="button" aria-label="Delete file" className="absolute right-1 top-1 rounded bg-ink/80 p-1 text-subtle opacity-0 hover:text-bad focus:opacity-100 group-hover:opacity-100">
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogTitle>Delete this file?</AlertDialogTitle>
+                    <AlertDialogDescription>It is removed from your library for good. Files used by a project cannot be deleted.</AlertDialogDescription>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Keep file</AlertDialogCancel>
+                      <AlertDialogAction onClick={() => remove.mutate(m.id)} className="bg-bad text-ink hover:bg-bad/90">Delete file</AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
               </li>
             ))}
           </ul>

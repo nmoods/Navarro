@@ -32,7 +32,7 @@ class StrictModel(BaseModel):
 class Claim(StrictModel):
     text: str = Field(description="One factual statement made in the script", max_length=400)
     confidence: ClaimConfidence = Field(
-        description="well_established only for facts broadly documented by historians/scientists"
+        description="well_established only for facts broadly documented by experts"
     )
     note: str = Field(default="", description="Why it is uncertain or debated, if applicable", max_length=400)
     verdict: ClaimVerdict = ClaimVerdict.UNVERIFIED
@@ -168,7 +168,7 @@ class StoryDraft(StrictModel):
     beginning: str = Field(description="Setup that grounds the viewer", max_length=1500)
     middle: str = Field(description="Escalation and key details", max_length=2500)
     conclusion: str = Field(description="Payoff or open question; no false certainty", max_length=1500)
-    claims: list[ClaimDraft] = Field(min_length=1, max_length=4)
+    claims: list[ClaimDraft] = Field(default_factory=list, max_length=4, description="Factual claims; empty for made-up stories")
 
     def to_script(self) -> Script:
         return Script(title=self.title, hook=self.hooks[0].text, beginning=self.beginning, middle=self.middle,
@@ -192,7 +192,9 @@ class ScenePlan(StrictModel):
     sound_effects: list[SoundEffect] = Field(default_factory=list, max_length=2)
     music_cue: str = Field(default="steady", description="build | steady | drop | tension | resolve", max_length=20)
     characters: list[str] = Field(default_factory=list, max_length=3)
-    visual_data: VisualData | None = Field(default=None, description="Only for map, timeline, infographic, comparison, newspaper or kinetic_typography")
+    visual_data: VisualData | None = Field(
+        default=None, description="Only for map, timeline, infographic, comparison, newspaper or kinetic_typography"
+    )
 
     def to_draft(self, narration: str) -> SceneDraft:
         data = self.model_dump(exclude={"visual_data"})

@@ -9,21 +9,21 @@ from pathlib import Path
 
 import pytest
 
-_TMP = Path(tempfile.mkdtemp(prefix="narravo-test-"))
+_TMP = Path(tempfile.mkdtemp(prefix="nouvid-test-"))
 os.environ.update({
-    "NARRAVO_APP_ENV": "test",
-    "NARRAVO_DATABASE_URL": f"sqlite:///{(_TMP / 'test.db').as_posix()}",
-    "NARRAVO_STORAGE_ROOT": str(_TMP / "storage"),
-    "NARRAVO_WORK_ROOT": str(_TMP / "work"),
-    "NARRAVO_LLM_PROVIDER": "fixture",
-    "NARRAVO_IMAGE_PROVIDER": "fixture",
-    "NARRAVO_TTS_PROVIDER": "fixture",
-    "NARRAVO_STT_PROVIDER": "fixture",
-    "NARRAVO_EMBEDDED_WORKER": "false",
-    "NARRAVO_JWT_SECRET": "test-secret-0123456789abcdef0123456789abcdef",
-    "NARRAVO_RATE_LIMIT_PER_MINUTE": "10000",
-    "NARRAVO_GENERATION_RATE_LIMIT_PER_HOUR": "1000",
-    "NARRAVO_MAX_ACTIVE_JOBS_PER_USER": "50",
+    "NOUVID_APP_ENV": "test",
+    "NOUVID_DATABASE_URL": f"sqlite:///{(_TMP / 'test.db').as_posix()}",
+    "NOUVID_STORAGE_ROOT": str(_TMP / "storage"),
+    "NOUVID_WORK_ROOT": str(_TMP / "work"),
+    "NOUVID_LLM_PROVIDER": "fixture",
+    "NOUVID_IMAGE_PROVIDER": "fixture",
+    "NOUVID_TTS_PROVIDER": "fixture",
+    "NOUVID_STT_PROVIDER": "fixture",
+    "NOUVID_EMBEDDED_WORKER": "false",
+    "NOUVID_JWT_SECRET": "test-secret-0123456789abcdef0123456789abcdef",
+    "NOUVID_RATE_LIMIT_PER_MINUTE": "10000",
+    "NOUVID_GENERATION_RATE_LIMIT_PER_HOUR": "1000",
+    "NOUVID_MAX_ACTIVE_JOBS_PER_USER": "50",
 })  # fmt: skip
 
 from fastapi.testclient import TestClient  # noqa: E402

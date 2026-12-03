@@ -12,7 +12,7 @@ from sqlalchemy import select
 from app.api.deps import CurrentUser, DbSession, ProvidersDep, SettingsDep, owned
 from app.application.projects import ProjectInput, create_project
 from app.application.story_director import StoryDirector
-from app.core.errors import ConflictError, ValidationFailedError
+from app.core.errors import ConflictError, NotFoundError, ValidationFailedError
 from app.domain.enums import ACTIVE_JOB_STATUSES, JobType, SeriesStatus
 from app.infrastructure.database.models import (
     ContentIdea,
@@ -112,7 +112,7 @@ def update_episode(series_id: uuid.UUID, episode_id: uuid.UUID, body: EpisodeUpd
     series = owned(session, ContentSeries, series_id, user)
     ep = session.get(SeriesEpisode, episode_id)
     if ep is None or ep.series_id != series.id:
-        raise ValidationFailedError("Episode not in series")
+        raise NotFoundError("Episode not found")
     for key, value in body.model_dump(exclude_unset=True).items():
         setattr(ep, key, value)
     session.flush()

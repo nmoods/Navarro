@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 import { creativeApi } from "@/services/endpoints";
 import { errorMessage } from "@/services/http";
 
-const SAMPLE = "In 1587, more than one hundred colonists landed on Roanoke Island. Three years later, every one of them was gone.";
+const SAMPLE = "The little robot looked at the stage, took a deep breath, and for the very first time, it began to dance.";
 
 export default function VoiceStudioPage() {
   const qc = useQueryClient();
@@ -41,7 +41,7 @@ export default function VoiceStudioPage() {
   const remove = useMutation({ mutationFn: creativeApi.removeVoiceProfile, onSuccess: () => qc.invalidateQueries({ queryKey: keys.voiceProfiles }) });
 
   return (
-    <Page wide>
+    <Page>
       <PageHeader title="Voice studio" description="Audition every narrator, blend two voices into a signature sound and preview the royalty-free scores." />
       <ProviderBanner kinds={["tts"]} />
       {voices.error ? <ErrorNotice error={voices.error} className="mb-6" /> : null}
@@ -112,7 +112,7 @@ export default function VoiceStudioPage() {
         </aside>
       </div>
 
-      <section className="mt-12">
+      <section className="mt-6">
         <h2 className="text-lg font-semibold">Music</h2>
         <p className="mt-1 text-sm text-subtle">Each video gets an original score composed to its scene cues: building, tension, drops and resolution.</p>
         <ul className="mt-4 grid gap-2 sm:grid-cols-3 lg:grid-cols-6">

@@ -9,9 +9,17 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.core.security import sign_media_path
-from app.infrastructure.database.models import MediaAsset, Project, Scene, SceneAsset, VideoExport
+from app.infrastructure.database.models import (
+    Character,
+    MediaAsset,
+    Project,
+    ProjectCharacter,
+    Scene,
+    SceneAsset,
+    VideoExport,
+)
 from app.infrastructure.storage.base import Storage
-from app.schemas.core import ExportOut, MediaOut, ProjectOut, SceneAssetOut, SceneOut
+from app.schemas.core import CharacterOut, ExportOut, MediaOut, ProjectOut, SceneAssetOut, SceneOut
 
 
 def media_url(settings: Settings, storage: Storage, asset: MediaAsset, *, download: bool = False) -> str:
@@ -36,6 +44,11 @@ def project_out(session: Session, settings: Settings, storage: Storage, project:
     out = ProjectOut.model_validate(project)
     if not with_settings:
         out.settings = None
+    else:
+        out.character_ids = list(session.scalars(
+            select(ProjectCharacter.character_id).where(ProjectCharacter.project_id == project.id)
+            .order_by(ProjectCharacter.position)
+        ))  # fmt: skip
     if project.thumbnail_asset_id and (thumb := session.get(MediaAsset, project.thumbnail_asset_id)):
         out.thumbnail_url = media_url(settings, storage, thumb)
     return out
@@ -95,3 +108,11 @@ def export_out(session: Session, settings: Settings, storage: Storage, export: V
         thumbnail_url=media_url(settings, storage, thumb) if thumb else None, created_at=export.created_at,
         details=export.details,
     )  # fmt: skip
+
+
+def character_out(session: Session, settings: Settings, storage: Storage, character: Character) -> CharacterOut:
+    out = CharacterOut.model_validate(character)
+    out.has_photo = character.photo_asset_id is not None
+    if character.portrait_asset_id and (portrait := session.get(MediaAsset, character.portrait_asset_id)):
+        out.portrait_url = media_url(settings, storage, portrait)
+    return out

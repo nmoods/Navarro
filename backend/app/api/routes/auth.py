@@ -11,6 +11,7 @@ from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Header, Request, Response, status
 from sqlalchemy import select, update
+from sqlalchemy.orm import Session
 
 from app.api.deps import CurrentUser, DbSession, SettingsDep, audit
 from app.core.config import AppEnv, AuthMode, Settings
@@ -27,7 +28,7 @@ from app.infrastructure.database.models import Profile, RefreshToken, User
 from app.schemas.core import LoginIn, RegisterIn, TokenOut, UserOut
 
 router = APIRouter(prefix="/auth", tags=["auth"])
-COOKIE = "nv_refresh"
+COOKIE = "nouvid_refresh"
 COOKIE_PATH = "/api/v1/auth"
 REUSE_GRACE_SECONDS = 20
 _DUMMY_HASH = hash_password("timing-equaliser-not-a-real-password")
@@ -40,12 +41,12 @@ def _local_only(settings: Settings) -> None:
 
 def _csrf_guard(x_requested_with: str | None) -> None:
     # Cookie-authenticated endpoints require a custom header, which cross-site forms cannot send.
-    if x_requested_with != "narravo":
+    if x_requested_with != "nouvid":
         raise PermissionDeniedError("Missing X-Requested-With header")
 
 
-def _issue(session, settings: Settings, response: Response, user: User, request: Request,  # type: ignore[no-untyped-def]
-           family: uuid.UUID | None = None) -> TokenOut:  # fmt: skip
+def issue_session(session: Session, settings: Settings, response: Response, user: User, request: Request,
+                  family: uuid.UUID | None = None) -> TokenOut:  # fmt: skip
     raw, digest = new_refresh_token()
     session.add(RefreshToken(user_id=user.id, token_hash=digest, family_id=family or uuid.uuid4(),
                              expires_at=datetime.now(UTC) + timedelta(days=settings.refresh_token_days),
@@ -72,7 +73,7 @@ def register(body: RegisterIn, request: Request, response: Response, session: Db
     session.add(user)
     session.flush()
     audit(session, request, user.id, "auth.register")
-    return _issue(session, settings, response, user, request)
+    return issue_session(session, settings, response, user, request)
 
 
 @router.post("/login", response_model=TokenOut)
@@ -90,7 +91,7 @@ def login(body: LoginIn, request: Request, response: Response, session: DbSessio
         user.password_hash = hash_password(body.password)
     user.last_login_at = datetime.now(UTC)
     audit(session, request, user.id, "auth.login")
-    return _issue(session, settings, response, user, request)
+    return issue_session(session, settings, response, user, request)
 
 
 @router.post("/refresh", response_model=TokenOut)
@@ -115,7 +116,7 @@ def refresh(request: Request, response: Response, session: DbSession, settings: 
             user = session.get(User, token.user_id)
             if user is None or not user.is_active:
                 raise AuthenticationError("Account disabled")
-            return _issue(session, settings, response, user, request, family=token.family_id)
+            return issue_session(session, settings, response, user, request, family=token.family_id)
         # Reuse of a rotated token outside the grace window => likely theft: revoke the whole family.
         session.execute(update(RefreshToken).where(RefreshToken.family_id == token.family_id).values(revoked_at=now))
         audit(session, request, token.user_id, "auth.refresh_reuse_detected")
@@ -127,7 +128,7 @@ def refresh(request: Request, response: Response, session: DbSession, settings: 
     user = session.get(User, token.user_id)
     if user is None or not user.is_active:
         raise AuthenticationError("Account disabled")
-    return _issue(session, settings, response, user, request, family=token.family_id)
+    return issue_session(session, settings, response, user, request, family=token.family_id)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)

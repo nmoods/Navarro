@@ -28,17 +28,17 @@ export default function ProjectsPage() {
   const { data, isLoading, error } = useQuery({ queryKey: keys.projects(params), queryFn: () => projectsApi.list(params) });
   const remove = useMutation({
     mutationFn: projectsApi.remove,
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["projects"] }); toast("Project deleted"); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["projects"] }); toast("Video deleted"); },
     onError: (e) => toast.error(errorMessage(e)),
   });
 
   return (
-    <Page wide>
-      <PageHeader title="Projects" description="Every video you have started, with its storyboard, versions and exports." actions={<Button asChild><Link to="/create"><Plus className="size-4" /> New video</Link></Button>} />
+    <Page>
+      <PageHeader title="My videos" description="Every video you have started, with its storyboard, versions and exports." actions={<Button asChild><Link to="/create"><Plus className="size-4" /> New video</Link></Button>} />
       <div className="mb-6 flex flex-wrap items-center gap-3">
         <div className="relative w-full max-w-xs">
           <Search className="absolute left-2.5 top-2.5 size-4 text-faint" aria-hidden />
-          <Input className="pl-8" placeholder="Search titles and topics" value={q} onChange={(e) => { setQ(e.target.value); setOffset(0); }} aria-label="Search projects" />
+          <Input className="pl-8" placeholder="Search titles and topics" value={q} onChange={(e) => { setQ(e.target.value); setOffset(0); }} aria-label="Search videos" />
         </div>
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by status">
           {["", "storyboard_ready", "ready", "producing", "failed"].map((s) => (
@@ -54,7 +54,7 @@ export default function ProjectsPage() {
         <div className="grid grid-cols-2 gap-5 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8">{Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="frame-916 w-full" />)}</div>
       ) : data?.items.length ? (
         <>
-          <ul className="grid grid-cols-2 gap-x-5 gap-y-8 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8">
+          <ul className="grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8">
             {data.items.map((p) => (
               <li key={p.id} className="group relative">
                 <ProjectTile project={p} />
@@ -66,10 +66,10 @@ export default function ProjectsPage() {
                   </AlertDialogTrigger>
                   <AlertDialogContent>
                     <AlertDialogTitle>Delete “{p.title}”?</AlertDialogTitle>
-                    <AlertDialogDescription>The storyboard, scenes and exports of this project are deleted. Running jobs are cancelled.</AlertDialogDescription>
+                    <AlertDialogDescription>The storyboard, scenes and exports of this video are deleted. Running jobs are cancelled.</AlertDialogDescription>
                     <AlertDialogFooter>
-                      <AlertDialogCancel>Keep project</AlertDialogCancel>
-                      <AlertDialogAction onClick={() => remove.mutate(p.id)} className="bg-bad text-ink hover:bg-bad/90">Delete project</AlertDialogAction>
+                      <AlertDialogCancel>Keep video</AlertDialogCancel>
+                      <AlertDialogAction onClick={() => remove.mutate(p.id)} className="bg-bad text-ink hover:bg-bad/90">Delete video</AlertDialogAction>
                     </AlertDialogFooter>
                   </AlertDialogContent>
                 </AlertDialog>
@@ -85,7 +85,7 @@ export default function ProjectsPage() {
           )}
         </>
       ) : (
-        <EmptyState title={q || status ? "No matching projects" : "No projects yet"} body={q || status ? "Try a different search or filter." : "Create a video from a single sentence."} action={!q && !status ? <Button asChild><Link to="/create">New video</Link></Button> : undefined} />
+        <EmptyState title={q || status ? "No matching videos" : "No videos yet"} body={q || status ? "Try a different search or filter." : "Create a video from a single sentence."} action={!q && !status ? <Button asChild><Link to="/create">New video</Link></Button> : undefined} />
       )}
     </Page>
   );

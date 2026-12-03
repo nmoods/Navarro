@@ -7,6 +7,8 @@ reuses its image and narration; a narration edit regenerates that scene's voice 
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import shutil
 import tempfile
@@ -16,23 +18,23 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import cv2
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.application import prompts
-from app.application.assets import hash_inputs, store_bytes, store_file
+from app.application.assets import attach, current_asset, hash_inputs, store_bytes, store_file
+from app.application.characters import SCENE_STRENGTH, appearance, find_in_cast, named_in, project_cast, read_asset
 from app.application.ports import ImageRequest, TimedWord
 from app.application.story_service import current_storyboard, latest_script
 from app.core.config import Settings
 from app.domain.enums import AspectRatio, JobStatus, ProjectStatus, VisualType
 from app.infrastructure.audio.whisper import align_to_script
 from app.infrastructure.database.models import (
+    Character,
     ContentSeries,
     MediaAsset,
     MusicTrack,
     Project,
     Scene,
-    SceneAsset,
     StoryDnaProfile,
     VideoExport,
 )
@@ -54,7 +56,7 @@ from app.media.spec import (
 from app.media.visuals.common import draw_text
 from app.workers.context import JobContext
 
-logger = logging.getLogger("narravo.production")
+logger = logging.getLogger("nouvid.production")
 
 # SD 1.5 is trained at 512 px; very elongated canvases duplicate subjects (two heads, two towers). Generate at
 # moderate aspect ratios and let the compositor crop to the output format.
@@ -72,25 +74,7 @@ class SceneAssets:
     words: list[TimedWord]
 
 
-def current_asset(session: Session, scene_id: uuid.UUID, role: str) -> tuple[SceneAsset, MediaAsset] | None:
-    row = session.execute(
-        select(SceneAsset, MediaAsset)
-        .join(MediaAsset, MediaAsset.id == SceneAsset.media_asset_id)
-        .where(SceneAsset.scene_id == scene_id, SceneAsset.role == role, SceneAsset.is_current.is_(True))
-        .order_by(SceneAsset.created_at.desc())
-    ).first()
-    return (row[0], row[1]) if row else None
-
-
-def attach(session: Session, scene: Scene, role: str, asset: MediaAsset, input_hash: str, provider: str, details: dict | None = None) -> None:
-    for old in session.scalars(select(SceneAsset).where(SceneAsset.scene_id == scene.id, SceneAsset.role == role, SceneAsset.is_current.is_(True))):
-        old.is_current = False
-    session.add(SceneAsset(scene_id=scene.id, role=role, media_asset_id=asset.id, input_hash=input_hash, provider=provider,
-                           details=details or {}))  # fmt: skip
-    session.flush()
-
-
-def caption_style(project: Project, scene: Scene | None = None, scale: float = 1.0) -> CaptionStyle:
+def caption_style(project: Project, scene: Scene | None = None) -> CaptionStyle:
     data = {k: v for k, v in (project.settings.caption_style or {}).items() if k in _CAPTION_FIELDS}
     if scene is not None:
         data |= {k: v for k, v in (scene.caption_override or {}).items() if k in _CAPTION_FIELDS}
@@ -102,6 +86,15 @@ class ProductionService:
         self.session, self.settings, self.providers, self.storage, self.ctx = session, settings, providers, storage, ctx
         self.work = Path(tempfile.mkdtemp(prefix="job-", dir=self._ensure(settings.work_root / "jobs")))
         self.clip_cache = self._ensure(settings.work_root / "clips")
+        self._casts: dict[uuid.UUID, list[Character]] = {}
+
+    def cast_in(self, project: Project, scene: Scene) -> list[Character]:
+        """The project's characters that appear in this scene (the cast is loaded once per job)."""
+        if project.id not in self._casts:
+            self._casts[project.id] = project_cast(self.session, project.id)
+        cast = self._casts[project.id]
+        names = scene.characters or named_in([c.name for c in cast], f"{scene.narration} {scene.image_prompt}")
+        return find_in_cast(cast, names)
 
     @staticmethod
     def _ensure(path: Path) -> Path:
@@ -118,16 +111,26 @@ class ProductionService:
             parts.append(project.settings.style_prompt)
         if project.story_dna_id and (dna := self.session.get(StoryDnaProfile, project.story_dna_id)) and dna.style_prompt:
             parts.append(dna.style_prompt)
+        parts += [appearance(c) for c in self.cast_in(project, scene)]
         if scene.characters and project.series_id and (series := self.session.get(ContentSeries, project.series_id)):
             lookup = {c["name"].lower(): c["visual_description"] for c in (series.bible or {}).get("recurring_characters", [])}
             parts += [f"{name}: {lookup[name.lower()]}" for name in scene.characters if name.lower() in lookup]
         return ", ".join(p.strip() for p in parts if p and p.strip())[:900]
 
     def _character_seed(self, project: Project, scene: Scene) -> int:
-        """Visual memory: scenes featuring the same series character share a seed for consistent looks."""
+        """Visual memory: scenes featuring the same character share a seed for consistent looks."""
+        if cast := self.cast_in(project, scene):
+            return cast[0].seed
         if scene.characters and project.series_id:
             return int(hash_inputs(str(project.series_id), scene.characters[0].lower())[:8], 16) % (2**31)
         return scene.image_seed
+
+    def _reference(self, project: Project, scene: Scene) -> bytes | None:
+        """A close-up of a cast member is restyled from their reference portrait so the face stays the same."""
+        if scene.visual_type != VisualType.CHARACTER_PORTRAIT.value:
+            return None
+        cast = self.cast_in(project, scene)
+        return read_asset(self.session, self.storage, cast[0].portrait_asset_id) if cast else None
 
     # -- assets -----------------------------------------------------------------------------------------
     def ensure_image(self, project: Project, scene: Scene) -> MediaAsset | None:
@@ -142,16 +145,16 @@ class ProductionService:
             w, h = PORTRAIT_SIZE
         seed = self._character_seed(project, scene)
         prompt = self.image_prompt(project, scene)
+        reference = self._reference(project, scene)
         # The key is what the image should show, not which engine drew it: switching image engines must not
         # redraw every unchanged scene. A placeholder drawn while AI was offline is still upgraded later.
-        digest = hash_inputs("image", prompt, prompts.NEGATIVE_PROMPT, w, h, seed)
+        reference_hash = hashlib.sha256(reference).hexdigest() if reference else None
+        digest = hash_inputs("image", prompt, prompts.NEGATIVE_PROMPT, w, h, seed, reference_hash)
         if existing and existing[0].input_hash == digest and (existing[0].provider not in NON_AI_IMAGES or provider.name in NON_AI_IMAGES):
             return existing[1]
-        request = ImageRequest(prompt, prompts.NEGATIVE_PROMPT, w, h, seed)
-        if provider.name in ("procedural", "fixture_image"):
-            image = provider.generate_image(request, tuple(scene.color_palette) or None)  # type: ignore[call-arg]
-        else:
-            image = provider.generate_image(request)
+        request = ImageRequest(prompt, prompts.NEGATIVE_PROMPT, w, h, seed, init_image=reference,
+                               strength=SCENE_STRENGTH, palette=tuple(scene.color_palette))  # fmt: skip
+        image = provider.generate_image(request)
         asset = store_bytes(self.session, self.storage, user_id=project.user_id, kind="image", source=image.source,
                             data=image.data, mime="image/png", width=image.width, height=image.height,
                             details={"prompt": prompt, "seed": seed, "model": image.model, "provider": image.provider})  # fmt: skip
@@ -191,8 +194,6 @@ class ProductionService:
             recognised, method = [], "estimated"
         words = align_to_script(scene.narration, recognised, duration)
         payload = [{"text": w.text, "start": round(w.start, 3), "end": round(w.end, 3)} for w in words]
-        import json
-
         asset = store_bytes(self.session, self.storage, user_id=project.user_id, kind="transcript", source="generated",
                             data=json.dumps(payload).encode(), mime="application/json", details={"method": method})  # fmt: skip
         attach(self.session, scene, "transcript", asset, digest, stt.name, {"words": payload, "method": method})
@@ -251,10 +252,13 @@ class ProductionService:
         if workers == 1 or len(todo) <= 1:
             for k, (i, spec, cached) in enumerate(todo):
                 tmp = cached.with_suffix(".part.mp4")
-                render_scene(spec, rs, tmp, cancel_check=self.ctx.cancelled, threads=threads,
-                             on_progress=lambda p, k=k: self.ctx.progress(start + (end - start) * (k + p) / len(todo),
-                                                                        f"Rendering scene {k + 1}/{len(todo)}"))  # fmt: skip
-                tmp.replace(cached)
+                try:
+                    render_scene(spec, rs, tmp, cancel_check=self.ctx.cancelled, threads=threads,
+                                 on_progress=lambda p, k=k: self.ctx.progress(start + (end - start) * (k + p) / len(todo),
+                                                                            f"Rendering scene {k + 1}/{len(todo)}"))  # fmt: skip
+                    tmp.replace(cached)
+                finally:
+                    tmp.unlink(missing_ok=True)  # a failed or cancelled render must not leave half a clip behind
                 paths[i] = cached
         else:
             with ProcessPoolExecutor(max_workers=workers) as pool:
@@ -308,7 +312,8 @@ class ProductionService:
         export = VideoExport(user_id=project.user_id, project_id=project.id, job_id=job_id, video_asset_id=video.id,
                              thumbnail_asset_id=thumb.id, quality=quality, aspect_ratio=ps.aspect_ratio, width=rs.width,
                              height=rs.height, fps=rs.fps, duration_seconds=round(total, 2), render_hash=render_hash,
-                             details={"scenes": len(scenes), "image_sources": sorted({a.image.source for a in assets if a.image})})  # fmt: skip
+                             details={"scenes": len(scenes),
+                                      "image_sources": sorted({a.image.source for a in assets if a.image})})  # fmt: skip
         self.session.add(export)
         project.thumbnail_asset_id = thumb.id
         project.status = ProjectStatus.READY.value
@@ -376,4 +381,4 @@ def _render_to(spec: SceneSpec, rs: RenderSettings, cached: Path, threads: int) 
 
 
 def _slug(text: str) -> str:
-    return "".join(c if c.isalnum() else "-" for c in text.lower()).strip("-")[:60] or "narravo-video"
+    return "".join(c if c.isalnum() else "-" for c in text.lower()).strip("-")[:60] or "nouvid-video"

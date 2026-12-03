@@ -6,16 +6,20 @@ import uuid
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, File, Form, Query, Request, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, RedirectResponse
 from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
 from app.api.deps import CurrentUser, DbSession, SettingsDep, StorageDep, audit, owned
 from app.api.presenters import media_out
-from app.application.assets import store_bytes, store_file
+from app.application.assets import delete_after_commit, store_bytes, store_file
 from app.application.uploads import read_limited, validate_audio, validate_image
+from app.core.config import Settings
 from app.core.errors import ConflictError, NotFoundError, PermissionDeniedError
 from app.core.security import verify_media_signature
-from app.infrastructure.database.models import MediaAsset, MusicTrack, Project, SceneAsset, VideoExport
+from app.infrastructure.database.models import MediaAsset, MusicTrack, Project, SceneAsset, User, VideoExport
+from app.infrastructure.storage.base import Storage
 from app.schemas.core import MediaOut, Page
 
 router = APIRouter(prefix="/media", tags=["media"])
@@ -40,19 +44,25 @@ async def upload(request: Request, session: DbSession, settings: SettingsDep, st
                  file: UploadFile = File(...), purpose: Literal["image", "music"] = Form("image"),
                  name: Annotated[str, Form(max_length=80)] = "") -> MediaOut:  # fmt: skip
     data = await read_limited(file, settings.max_upload_bytes)
+    # Decoding, re-encoding, storing and the database work all block: keep them off the event loop.
+    return await run_in_threadpool(_store_upload, request, session, settings, storage, user, data, file.filename, purpose, name)
+
+
+def _store_upload(request: Request, session: Session, settings: Settings, storage: Storage, user: User, data: bytes,
+                  filename: str | None, purpose: str, name: str) -> MediaOut:  # fmt: skip
     if purpose == "image":
-        clean = validate_image(data, file.filename)
+        clean = validate_image(data, filename)
         asset = store_bytes(session, storage, user_id=user.id, kind="image", source="uploaded", data=clean.data, mime=clean.mime,
                             width=clean.width, height=clean.height)  # fmt: skip
-        asset.original_name = (file.filename or "")[:255]
+        asset.original_name = (filename or "")[:255]
     else:
-        path, duration, mime = validate_audio(data, file.filename, settings.work_root / "uploads")
+        path, duration, mime = validate_audio(data, filename, settings.work_root / "uploads")
         try:
             asset = store_file(session, storage, user_id=user.id, kind="audio", source="uploaded", path=path, mime=mime,
-                               duration=duration, original_name=(file.filename or "")[:255])  # fmt: skip
+                               duration=duration, original_name=(filename or "")[:255])  # fmt: skip
         finally:
             path.unlink(missing_ok=True)
-        session.add(MusicTrack(user_id=user.id, name=(name or file.filename or "Uploaded track")[:80], mood="custom",
+        session.add(MusicTrack(user_id=user.id, name=(name or filename or "Uploaded track")[:80], mood="custom",
                                source="upload", media_asset_id=asset.id,
                                license_note="Uploaded by the user, who confirmed they hold the rights"))  # fmt: skip
     audit(session, request, user.id, "media.upload", "media", asset.id, purpose=purpose, size=asset.size_bytes)
@@ -70,8 +80,8 @@ def delete_media(asset_id: uuid.UUID, session: DbSession, storage: StorageDep, u
     )
     if in_use:
         raise ConflictError("This file is used by a project; remove it there first")
-    storage.delete(asset.storage_key)
     session.delete(asset)
+    delete_after_commit(session, storage, [asset.storage_key])
 
 
 def _signed_asset(session, settings, asset_id: uuid.UUID, u: str, exp: int, sig: str) -> MediaAsset:  # type: ignore[no-untyped-def]
@@ -90,12 +100,13 @@ def content(asset_id: uuid.UUID, session: DbSession, settings: SettingsDep, stor
     if direct := storage.presigned_url(asset.storage_key, 300):
         return RedirectResponse(direct)
     return FileResponse(storage.local_path(asset.storage_key), media_type=asset.mime_type,
-                        headers={"Cache-Control": "private, max-age=3600", "Content-Security-Policy": "default-src 'none'; sandbox"})  # fmt: skip
+                        headers={"Cache-Control": "private, max-age=3600",
+                                 "Content-Security-Policy": "default-src 'none'; sandbox"})  # fmt: skip
 
 
 @router.get("/{asset_id}/download")
 def download(asset_id: uuid.UUID, session: DbSession, settings: SettingsDep, storage: StorageDep, u: str, exp: int, sig: str):  # type: ignore[no-untyped-def]
     asset = _signed_asset(session, settings, asset_id, u, exp, sig)
-    name = asset.original_name or f"narravo-{asset.id.hex[:8]}.{asset.mime_type.split('/')[-1]}"
+    name = asset.original_name or f"nouvid-{asset.id.hex[:8]}.{asset.mime_type.split('/')[-1]}"
     safe = "".join(c for c in name if c.isalnum() or c in "-_.")[:100] or "download.mp4"
     return FileResponse(storage.local_path(asset.storage_key), media_type=asset.mime_type, filename=safe)

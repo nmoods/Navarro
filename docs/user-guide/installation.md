@@ -1,6 +1,6 @@
 # Installation
 
-NaRRAVO runs entirely on your computer. A GPU is optional.
+NouVid runs entirely on your computer. A GPU is optional.
 
 ## Requirements
 
@@ -34,15 +34,15 @@ Lightweight mode (no models needed):
 
 ```powershell
 # Windows PowerShell
-$env:NARRAVO_LLM_PROVIDER="fixture"; $env:NARRAVO_IMAGE_PROVIDER="fixture"
-$env:NARRAVO_TTS_PROVIDER="fixture"; $env:NARRAVO_STT_PROVIDER="fixture"
+$env:NOUVID_LLM_PROVIDER="fixture"; $env:NOUVID_IMAGE_PROVIDER="fixture"
+$env:NOUVID_TTS_PROVIDER="fixture"; $env:NOUVID_STT_PROVIDER="fixture"
 uv run uvicorn app.main:app --reload --port 8010
 ```
 
 ```bash
 # macOS / Linux
-NARRAVO_LLM_PROVIDER=fixture NARRAVO_IMAGE_PROVIDER=fixture NARRAVO_TTS_PROVIDER=fixture \
-NARRAVO_STT_PROVIDER=fixture uv run uvicorn app.main:app --reload --port 8010
+NOUVID_LLM_PROVIDER=fixture NOUVID_IMAGE_PROVIDER=fixture NOUVID_TTS_PROVIDER=fixture \
+NOUVID_STT_PROVIDER=fixture uv run uvicorn app.main:app --reload --port 8010
 ```
 
 API docs: http://127.0.0.1:8010/api/docs
@@ -79,7 +79,7 @@ The scripts install everything inside `.runtime/` (git-ignored):
 |---|---|---|
 | Kokoro-82M + 54 voices, isolated worker env (`ai-engine/tts-worker`) | Apache-2.0 (worker GPL-3.0) | 340 MB |
 | Ollama + `qwen3.5:4b` | MIT / Apache-2.0 | 3.3 GB |
-| LCM Dreamshaper v7 INT8 + TAESD decoder for OpenVINO (default images) | MIT-labelled, SD 1.5 OpenRAIL-M restrictions apply / MIT | 0.95 GB |
+| LCM Dreamshaper v7 INT8 + TAESD decoder and encoder for OpenVINO (default images; the encoder turns photos into characters) | MIT-labelled, SD 1.5 OpenRAIL-M restrictions apply / MIT | 0.95 GB |
 | *Optional:* ComfyUI + PyTorch (CPU or CUDA), installed with `-WithComfy` or when an NVIDIA GPU is found | GPL-3.0 (separate process) | ~1.5 GB |
 | *Optional:* Stable Diffusion 1.5 (EMA-only) + LCM-LoRA for ComfyUI | CreativeML OpenRAIL-M / OpenRAIL++ | 4.4 GB |
 | faster-whisper `base.en` (downloaded on first use) | MIT | 150 MB |
@@ -88,19 +88,30 @@ Measured on an i7-10700 without a GPU (2026-11-10): a 45-second video took 8 min
 Wikipedia research and fact checking (writing ≈4 min, each AI image ≈21 s with OpenVINO, voice ≈3× faster than
 real time). Re-exporting after an edit usually takes about a minute. Details: `docs/architecture/generation-pipeline.md`.
 
-For fact checking, set `NARRAVO_RESEARCH_CONTACT` (an email or URL) in `backend/.env`; Wikimedia refuses API
+For fact checking of true stories, set `NOUVID_RESEARCH_CONTACT` (an email or URL) in `backend/.env`; Wikimedia refuses API
 requests without a contact.
 
 Then start the backend **without** the fixture variables. Open *Settings → AI services* to confirm each
-provider is green. If no AI image engine is available, NaRRAVO still renders using clearly labelled procedural art; if
+provider is green. If no AI image engine is available, NouVid still renders using clearly labelled procedural art; if
 Ollama is offline you can still write and edit scenes by hand.
 
 ### Choosing models
 
-* Lower RAM: `NARRAVO_OLLAMA_MODEL=qwen3.5:2b`. Higher quality: `qwen3.5:9b`.
-* More accurate captions: `NARRAVO_WHISPER_MODEL=small.en`.
+* Lower RAM: `NOUVID_OLLAMA_MODEL=qwen3.5:2b`. Higher quality: `qwen3.5:9b`.
+* More accurate captions: `NOUVID_WHISPER_MODEL=small.en`.
 * Any SD1.5 checkpoint you have the rights to can be placed in `.runtime/ComfyUI/models/checkpoints` and
-  selected with `NARRAVO_COMFYUI_CHECKPOINT`. Check its licence first.
+  selected with `NOUVID_COMFYUI_CHECKPOINT`. Check its licence first.
+
+### Upgrading an older install
+
+Installs made before 2026-11-13 lack the small TAESD encoder needed to turn photos into characters. Fetch it once
+(a few MB; the script skips anything already present):
+
+```bash
+uv run --project backend python infrastructure/scripts/fetch_image_model.py
+```
+
+Without it, photo characters fall back to a clearly labelled procedural cartoon filter.
 
 ## 4. Docker (optional)
 
@@ -123,7 +134,7 @@ cd frontend && npx playwright install chromium && npm run test:e2e   # full brow
 | Symptom | Fix |
 |---|---|
 | “Story Director (Ollama) offline” | Run `start-ai`; check `http://127.0.0.1:11434/api/tags` lists the model |
-| “checkpoint missing from ComfyUI” | Re-run `setup-ai`; the checkpoint name must match `NARRAVO_COMFYUI_CHECKPOINT` |
+| “checkpoint missing from ComfyUI” | Re-run `setup-ai`; the checkpoint name must match `NOUVID_COMFYUI_CHECKPOINT` |
 | “Kokoro worker python not found” | Run `uv sync` in `ai-engine/tts-worker` |
 | Captions say “estimated timing” | faster-whisper could not load; check the API log; first run downloads the model |
 | Render fails with an FFmpeg error | The job log contains FFmpeg's last error lines |

@@ -16,7 +16,7 @@ import { errorMessage } from "@/services/http";
 import type { StoryDna } from "@/types/api";
 
 const BLANK: StoryDnaInput = {
-  name: "", description: "", visual_style: "cinematic_documentary", style_prompt: "", color_palette: ["#120F1F", "#9D7BFF", "#6FB7FF"],
+  name: "", description: "", visual_style: "cinematic_documentary", style_prompt: "", color_palette: ["#0E151D", "#FF7849", "#3EE0CF"],
   typography: {}, voice_id: "am_michael", voice_speed: 1, caption_style: { animation: "karaoke", font: "Montserrat" },
   animation_preferences: { camera: [] }, music_preferences: { enabled: true, mood: "mystery", volume_db: -20 }, brand: {},
   visual_references: [], tone: "documentary",
@@ -59,7 +59,7 @@ export default function StoryDnaPage() {
   const camera = form.animation_preferences.camera ?? [];
 
   return (
-    <Page wide>
+    <Page>
       <PageHeader title="Story DNA" description="A reusable creative identity for a channel: how it looks, sounds and moves. Every video and series built on it stays on-brand." actions={<Button onClick={() => setEditing("new")}><Plus className="size-4" /> New profile</Button>} />
       <div className="grid gap-8 lg:grid-cols-[280px_1fr]">
         <nav aria-label="Profiles" className="grid content-start gap-1">
@@ -73,7 +73,7 @@ export default function StoryDnaPage() {
         </nav>
 
         {editing && (
-          <form className="grid max-w-3xl gap-6" onSubmit={(e) => { e.preventDefault(); if (form.name.trim()) save.mutate(); }}>
+          <form className="grid gap-6 lg:grid-cols-2" onSubmit={(e) => { e.preventDefault(); if (form.name.trim()) save.mutate(); }}>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Profile name" htmlFor="dna-name"><Input id="dna-name" value={form.name} onChange={(e) => set("name", e.target.value)} maxLength={120} required /></Field>
               <Field label="Watermark handle" htmlFor="dna-handle"><Input id="dna-handle" value={form.brand.handle ?? ""} onChange={(e) => set("brand", { ...form.brand, handle: e.target.value })} placeholder="@channel" maxLength={40} /></Field>

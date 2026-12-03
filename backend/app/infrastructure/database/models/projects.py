@@ -33,6 +33,7 @@ class Project(UUIDPrimaryKey, Timestamps, Base):
     )
     title: Mapped[str] = mapped_column(String(120), nullable=False)
     topic: Mapped[str] = mapped_column(Text, nullable=False)
+    source_text: Mapped[str | None] = mapped_column(Text)  # the creator's own story, when they pasted one
     status: Mapped[str] = mapped_column(String(30), default="draft", nullable=False)
     thumbnail_asset_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid, ForeignKey("media_assets.id", ondelete="SET NULL")
@@ -62,6 +63,8 @@ class ProjectSettings(Timestamps, Base):
     platform: Mapped[str] = mapped_column(String(30), default="tiktok", nullable=False)
     visual_style: Mapped[str] = mapped_column(String(40), default="cinematic_documentary", nullable=False)
     story_tone: Mapped[str] = mapped_column(String(30), default="documentary", nullable=False)
+    story_kind: Mapped[str] = mapped_column(String(20), default="fiction", nullable=False)
+    use_exact_words: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     voice_id: Mapped[str] = mapped_column(String(120), default="am_michael", nullable=False)
     voice_speed: Mapped[float] = mapped_column(Float, default=1.0, nullable=False)
     caption_style: Mapped[dict] = mapped_column(JsonType, default=dict, nullable=False)

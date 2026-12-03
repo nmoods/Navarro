@@ -1,34 +1,37 @@
-# NaRRAVO
+# NouVid
 
-**Turn any idea into a cinematic story.** NaRRAVO is an open-source, local-first studio for faceless
-short-form video. It researches a subject, writes the narration, directs every scene, voices it, times the
-captions to the voice and renders a finished MP4 for TikTok, Reels or Shorts. Everything runs on your
-own hardware. There are no credits, no paywalls and no paid AI APIs.
+**Turn any idea, or your own story, into a finished video.** NouVid is an open-source, local-first studio for
+short narrated videos in any genre: fairy tales, comedy, adventure, sci-fi, explainers and true stories. It writes
+(or adapts your story), directs every scene, draws it in the look you pick (cartoon, 3D animation, anime, storybook,
+cinematic or realistic), voices it, times the captions to the voice and renders an MP4 for TikTok, Reels, Shorts
+or YouTube. Everything runs on your own hardware: no credits, no paywalls, no paid AI APIs.
 
-> Name check (2026-11-10): no AI video product called Narravo was found. The name is used by unrelated
-> projects (a London brokerage at narravo.com, an iOS text-to-speech app, a hobby novel-writing app, a YouTube
-> audio-story channel). Details and what is still unchecked are in `docs/research/market-positioning.md`.
+> Renamed from NaRRAVO to NouVid on 2026-11-13 at the owner's request. No name or trademark search has been
+> done for "NouVid" yet.
 
 ## What makes it different
 
 | | |
 |---|---|
-| **Visual intelligence** | Each scene gets the visual that explains it: animated maps (offline geodata), timelines, infographics, comparisons, archival front pages, kinetic typography, character portraits, or AI images with camera motion and 2.5D parallax. It is not a slideshow. |
+| **Any kind of story** | Choose *Made-up story* (written freely, no research) or *True story or facts* (researched on Wikipedia and fact-checked). Maps, timelines and charts are only used for true stories. |
+| **Your own story** | Paste a story you wrote: it is adapted to the video length keeping your plot and names, or narrated word for word with *Use my exact words*. |
+| **Characters** | Build a cast once and pick them for any video. Upload a photo and it is turned into a character in the chosen style (image-to-image, run locally). Characters keep their description and seed in every scene, and close-ups are restyled from their portrait so the face stays the same. |
+| **One click** | Type or paste on the Create screen, optionally pick a look and characters, press **Make my video**. Everything else has a sensible default. |
 | **Cinematic engine** | Its own renderer, with 12 camera moves, depth parallax, fog, smoke, embers, rain, snow, light rays, lightning, grain, 11 transitions and per-style colour grading. Scenes are cached individually. |
-| **Story Director** | Reads Wikipedia, then writes the angle, three hooks (Hook Lab) and narration to length in one pass, then directs the storyboard. All output is validated JSON. The narration you approve is never silently rewritten. |
-| **Fact checker** | Claims are checked against Wikipedia and shown as supported, contradicted or not found, with source links. |
 | **Edit one scene** | Change a line, image or caption and only that scene is rebuilt. Assets are cached by input hash and earlier image variants can be restored. |
-| **Story DNA** | Reusable channel identity: style, palette, voice, captions, music, camera preferences and watermark. |
-| **Series Factory** | Plan connected episodes with a series bible. Recurring characters keep consistent seeds across episodes. Episodes are produced in a queue, and one failure never stops the rest. |
-| **Voice studio** | 54 Kokoro voices in 9 languages, with voice blending and speed control. |
+| **Story DNA, Series Factory, Voice studio** | Reusable channel identity; connected episodes with a series bible; 54 Kokoro voices in 9 languages. Under *More tools*. |
 | **Honest audio** | An original score is composed per video from scene cues, with synthesised sound effects and narration ducking. All of it is royalty-free by construction. |
 
 ## Making a video
 
-Type an idea on the dashboard and press **Make my video**. NaRRAVO writes, illustrates, voices, captions and
-edits a 45-second vertical video, then opens it in the editor where every scene can be changed. The
-**New video** page adds length, format and look, and *Review the storyboard before rendering* if you want
-to approve the script first.
+On **Create**, type an idea (or paste a story), choose *Made-up story* or *True story or facts*, pick a look and,
+if you like, your characters, then press **Make my video**. NouVid writes, illustrates, voices, captions and edits
+the video and opens it in the editor, where every scene can be changed. *Review the script before rendering* stops
+after the storyboard so you can edit first. **More options** (voice, tone, music, language, templates) is one
+link away.
+
+To turn a photo into a character: **Characters → New character**, add the photo, a name and how they look, pick a
+style, **Create from photo**. A portrait takes about 25 s on an 8-core CPU. Only upload photos of people who agreed.
 
 ## Quick start
 
@@ -79,7 +82,7 @@ docs/               research, architecture, database, security, API, user guides
 
 ## Licences
 
-NaRRAVO's own code is MIT-licensed (see `LICENSE`). Third-party components keep their licences, listed in
+NouVid's own code is MIT-licensed (see `LICENSE`). Third-party components keep their licences, listed in
 `THIRD_PARTY_NOTICES.md`. Pay particular attention to the CreativeML OpenRAIL-M use restrictions that apply
 to images generated with Stable Diffusion 1.5 and models derived from it (including the default LCM
 Dreamshaper v7).

@@ -2,26 +2,27 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 from fastapi import APIRouter, Request, Response, status
-from sqlalchemy import func, select
+from sqlalchemy import select, update
 
 from app.api.deps import CurrentUser, DbSession, ProvidersDep, SettingsDep, StorageDep, audit, owned
-from app.api.presenters import export_out, project_out
-from app.api.routes.auth import COOKIE, COOKIE_PATH, user_out
+from app.api.presenters import project_out
+from app.api.routes.auth import COOKIE, COOKIE_PATH, issue_session, user_out
+from app.application.assets import delete_after_commit
 from app.core.errors import AuthenticationError, ValidationFailedError
 from app.core.security import hash_password, verify_password
 from app.domain import enums
 from app.infrastructure.database.models import (
-    ContentSeries,
     GenerationJob,
     MediaAsset,
     Project,
+    RefreshToken,
     StoryDnaProfile,
-    Template,
-    VideoExport,
 )
 from app.media.fonts import AVAILABLE_FONTS
-from app.schemas.core import JobOut, PasswordChange, ProfileUpdate, RegisterIn, UserOut
+from app.schemas.core import JobOut, PasswordChange, ProfileUpdate, UserOut
 
 router = APIRouter(tags=["account"])
 
@@ -38,11 +39,15 @@ def update_profile(body: ProfileUpdate, session: DbSession, user: CurrentUser) -
 
 
 @router.post("/account/password", status_code=status.HTTP_204_NO_CONTENT)
-def change_password(body: PasswordChange, request: Request, session: DbSession, user: CurrentUser) -> None:
+def change_password(body: PasswordChange, request: Request, response: Response, session: DbSession, settings: SettingsDep,
+                    user: CurrentUser) -> None:  # fmt: skip
+    """Sign every other session out (a stolen refresh token stops working) and keep this one signed in."""
     if not user.password_hash or not verify_password(user.password_hash, body.current_password):
         raise AuthenticationError("Current password is incorrect")
-    RegisterIn.model_validate({"email": "x@example.com", "password": body.new_password, "display_name": "x"})
     user.password_hash = hash_password(body.new_password)
+    session.execute(update(RefreshToken).where(RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None))
+                    .values(revoked_at=datetime.now(UTC)))  # fmt: skip
+    issue_session(session, settings, response, user, request)
     audit(session, request, user.id, "account.password_changed")
 
 
@@ -52,33 +57,22 @@ def delete_account(request: Request, response: Response, session: DbSession, sto
     """Permanently delete the account, all projects and every stored media file."""
     if confirm != user.email:
         raise ValidationFailedError("Pass ?confirm=<your email> to delete your account")
-    for asset in session.scalars(select(MediaAsset).where(MediaAsset.user_id == user.id)):
-        storage.delete(asset.storage_key)
+    keys = list(session.scalars(select(MediaAsset.storage_key).where(MediaAsset.user_id == user.id)))
     audit(session, request, None, "account.deleted", "user", user.id)
     session.delete(user)
+    delete_after_commit(session, storage, keys)
     response.delete_cookie(COOKIE, path=COOKIE_PATH)
 
 
 @router.get("/dashboard")
 def dashboard(session: DbSession, settings: SettingsDep, storage: StorageDep, user: CurrentUser) -> dict:
+    """What the Create screen shows: the latest videos and the jobs still running."""
     projects = session.scalars(select(Project).where(Project.user_id == user.id).order_by(Project.updated_at.desc()).limit(6)).unique()
-    exports = session.execute(
-        select(VideoExport, Project.title).join(Project, Project.id == VideoExport.project_id)
-        .where(VideoExport.user_id == user.id).order_by(VideoExport.created_at.desc()).limit(6)
-    ).all()  # fmt: skip
     jobs = session.scalars(select(GenerationJob).where(GenerationJob.user_id == user.id).order_by(GenerationJob.created_at.desc()).limit(8))
-    count = lambda model: session.scalar(select(func.count()).select_from(model).where(model.user_id == user.id)) or 0  # noqa: E731
-    seconds = session.scalar(select(func.coalesce(func.sum(VideoExport.duration_seconds), 0)).where(
-        VideoExport.user_id == user.id, VideoExport.quality == "final")) or 0  # fmt: skip
     return {
         "recent_projects": [project_out(session, settings, storage, p, with_settings=False).model_dump(mode="json") for p in projects],
-        "recent_exports": [export_out(session, settings, storage, e, t).model_dump(mode="json") for e, t in exports],
         "activity": [JobOut.model_validate(j).model_dump(mode="json") for j in jobs],
-        "stats": {"projects": count(Project), "exports": count(VideoExport), "series": count(ContentSeries),
-                  "story_dna": count(StoryDnaProfile), "minutes_rendered": round(float(seconds) / 60, 1)},
-        "templates": [{"id": str(t.id), "name": t.name, "category": t.category} for t in session.scalars(
-            select(Template).where((Template.user_id == user.id) | Template.is_builtin.is_(True)).limit(6))],
-    }  # fmt: skip
+    }
 
 
 @router.get("/system/providers")
@@ -97,7 +91,9 @@ def options() -> dict:
         "camera_moves": values(enums.CameraMove), "effects": values(enums.Effect), "transitions": values(enums.Transition),
         "caption_animations": values(enums.CaptionAnimation), "caption_positions": values(enums.CaptionPosition),
         "sound_effects": values(enums.SoundEffect), "music_moods": values(enums.MusicMood),
-        "story_tones": values(enums.StoryTone), "platforms": values(enums.Platform), "aspect_ratios": values(enums.AspectRatio),
+        "story_tones": values(enums.StoryTone), "story_kinds": values(enums.StoryKind),
+        "animated_styles": [s.value for s in enums.VisualStyle if s.is_animated],
+        "platforms": values(enums.Platform), "aspect_ratios": values(enums.AspectRatio),
         "hook_styles": values(enums.HookStyle), "fonts": list(AVAILABLE_FONTS), "durations": [30, 45, 60, 90],
         "languages": [{"code": c, "name": n} for c, n in (("en", "English"), ("es", "Spanish"), ("fr", "French"),
                       ("it", "Italian"), ("pt", "Portuguese"), ("hi", "Hindi"), ("ja", "Japanese"), ("zh", "Mandarin"))],

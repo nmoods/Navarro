@@ -54,7 +54,7 @@ export default function PlannerPage() {
   const today = iso(new Date());
 
   return (
-    <Page wide>
+    <Page>
       <PageHeader title="Content planner" description="Collect ideas, ask the Story Director for more, and drag them onto the calendar." />
       <div className="grid gap-8 xl:grid-cols-[340px_1fr]">
         <aside className="grid content-start gap-6">

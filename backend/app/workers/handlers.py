@@ -10,20 +10,28 @@ from collections.abc import Callable
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.application.characters import draw_portrait
 from app.application.production import ProductionService
 from app.application.projects import ProjectInput, create_project
 from app.application.story_director import StoryDirector
 from app.application.story_service import creative_context, current_storyboard, generate_story
 from app.core.config import Settings
-from app.core.errors import NotFoundError
-from app.domain.enums import JobStatus, JobType, ProjectStatus, SeriesStatus
-from app.infrastructure.database.models import ContentSeries, GenerationJob, Project, Scene, SeriesEpisode
+from app.core.errors import NotFoundError, ProviderUnavailableError
+from app.domain.enums import CharacterStatus, JobStatus, JobType, ProjectStatus, SeriesStatus
+from app.infrastructure.database.models import (
+    Character,
+    ContentSeries,
+    GenerationJob,
+    Project,
+    Scene,
+    SeriesEpisode,
+)
 from app.infrastructure.providers import Providers
 from app.infrastructure.storage.base import Storage
 from app.workers import queue
 from app.workers.context import JobContext
 
-logger = logging.getLogger("narravo.handlers")
+logger = logging.getLogger("nouvid.handlers")
 
 Handler = Callable[[Session, GenerationJob, JobContext, Settings, Providers, Storage], dict]
 
@@ -73,7 +81,8 @@ def handle_scene_regeneration(session, job, ctx, settings, providers, storage) -
             "narration" in parts,
         )
         scene.title, scene.narration = draft.title, draft.narration
-        scene.visual_type, scene.visual_description, scene.image_prompt = draft.visual_type.value, draft.visual_description, draft.image_prompt
+        scene.visual_type, scene.visual_description = draft.visual_type.value, draft.visual_description
+        scene.image_prompt = draft.image_prompt
         scene.camera_movement, scene.effects = draft.camera_movement.value, [e.value for e in draft.effects]
         if scene.position > 0:
             scene.transition = draft.transition.value
@@ -98,13 +107,36 @@ def handle_scene_regeneration(session, job, ctx, settings, providers, storage) -
     return {"scene_id": str(scene.id)}
 
 
+def _character(session: Session, job: GenerationJob) -> Character:
+    raw = job.payload.get("character_id")
+    character = session.get(Character, uuid.UUID(raw)) if raw else None
+    if character is None or character.user_id != job.user_id:
+        raise NotFoundError("Character not found")
+    return character
+
+
+def handle_character_portrait(session, job, ctx, settings, providers, storage) -> dict:  # type: ignore[no-untyped-def]
+    character = _character(session, job)
+    action = "Turning your photo into" if character.photo_asset_id else "Drawing"
+    ctx.stage(JobStatus.IMAGE_GENERATION, 10, f"{action} {character.name}")
+    try:
+        asset = draw_portrait(session, storage, providers.image_for_generation(), character)
+    except ProviderUnavailableError as exc:
+        # No AI engine can draw it right now: a labelled procedural portrait (a cartoon filter for photos) beats none.
+        ctx.log("warning", f"{exc.provider} unavailable ({exc.message}); using the procedural fallback")
+        asset = draw_portrait(session, storage, providers.image_fallback, character)
+    session.commit()
+    return {"character_id": str(character.id), "portrait_asset_id": str(asset.id)}
+
+
 def handle_series_plan(session, job, ctx, settings, providers, storage) -> dict:  # type: ignore[no-untyped-def]
     series = session.get(ContentSeries, job.series_id)
     if series is None or series.user_id != job.user_id:
         raise NotFoundError("Series not found")
     ctx.stage(JobStatus.SCRIPT_GENERATION, 10, f"Planning {series.episode_count} episodes")
     existing = [e.title for e in series.episodes]
-    plan = StoryDirector(providers.llm).plan_series(series.theme, series.episode_count, series.settings.get("story_tone", "documentary"), existing)
+    tone = series.settings.get("story_tone", "documentary")
+    plan = StoryDirector(providers.llm).plan_series(series.theme, series.episode_count, tone, existing)
     series.title = plan.series_title[:120]
     series.bible = plan.model_dump(mode="json", exclude={"episodes"})
     start = len(series.episodes)
@@ -146,11 +178,11 @@ def handle_series_production(session, job, ctx, settings, providers, storage) ->
 
 def on_job_finished(session: Session, job: GenerationJob, status: JobStatus, error: str | None) -> None:
     """Bookkeeping after any job ends: project status, and series episode/series status roll-up."""
-    if job.project_id and (project := session.get(Project, job.project_id)) and status is not JobStatus.COMPLETED:
-        if job.job_type in (JobType.STORY.value, JobType.PRODUCTION.value, JobType.PREVIEW.value):
-            project.status = ProjectStatus.FAILED.value if status is JobStatus.FAILED else (
-                ProjectStatus.STORYBOARD_READY.value if current_storyboard(session, project.id) else ProjectStatus.DRAFT.value)
-            project.last_error = error
+    project_job = job.job_type in (JobType.STORY.value, JobType.PRODUCTION.value, JobType.PREVIEW.value)
+    if project_job and status is not JobStatus.COMPLETED and job.project_id and (project := session.get(Project, job.project_id)):
+        project.status = ProjectStatus.FAILED.value if status is JobStatus.FAILED else (
+            ProjectStatus.STORYBOARD_READY.value if current_storyboard(session, project.id) else ProjectStatus.DRAFT.value)
+        project.last_error = error
     if job.series_id and job.job_type == JobType.PRODUCTION.value:
         ep = session.scalar(select(SeriesEpisode).where(SeriesEpisode.project_id == job.project_id))
         if ep:
@@ -163,6 +195,11 @@ def on_job_finished(session: Session, job: GenerationJob, status: JobStatus, err
                 series.status = SeriesStatus.COMPLETED.value
             elif "producing" not in states:
                 series.status = SeriesStatus.PARTIAL.value if "completed" in states else SeriesStatus.FAILED.value
+    if job.job_type == JobType.CHARACTER_PORTRAIT.value and status is not JobStatus.COMPLETED:
+        raw = job.payload.get("character_id")
+        if raw and (character := session.get(Character, uuid.UUID(raw))):
+            character.status = CharacterStatus.FAILED.value if character.portrait_asset_id is None else CharacterStatus.READY.value
+            character.last_error = error
     if job.job_type == JobType.SERIES_PLAN.value and status is JobStatus.FAILED and job.series_id:
         series = session.get(ContentSeries, job.series_id)
         if series:
@@ -177,8 +214,5 @@ HANDLERS: dict[str, Handler] = {
     JobType.SCENE_REGENERATION.value: handle_scene_regeneration,
     JobType.SERIES_PLAN.value: handle_series_plan,
     JobType.SERIES_PRODUCTION.value: handle_series_production,
+    JobType.CHARACTER_PORTRAIT.value: handle_character_portrait,
 }
-
-
-def job_id_str(job_id: uuid.UUID) -> str:
-    return str(job_id)

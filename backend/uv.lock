@@ -1071,7 +1071,7 @@ wheels = [
 ]
 
 [[package]]
-name = "narravo-backend"
+name = "nouvid-backend"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [

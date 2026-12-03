@@ -76,7 +76,10 @@ def update_dna(dna_id: uuid.UUID, body: StoryDnaIn, session: DbSession, user: Cu
         owned(session, MediaAsset, ref, user)
     for key, value in _dna_values(body).items():
         setattr(dna, key, value)
-    session.flush()
+    try:
+        session.flush()
+    except IntegrityError as exc:
+        raise ConflictError("A Story DNA profile with this name already exists") from exc
     return StoryDnaOut.model_validate(dna)
 
 
@@ -130,7 +133,8 @@ def delete_voice_profile(profile_id: uuid.UUID, session: DbSession, user: Curren
 @router.get("/templates", response_model=list[TemplateOut])
 def list_templates(session: DbSession, user: CurrentUser) -> list[TemplateOut]:
     rows = session.scalars(select(Template).where(or_(Template.user_id == user.id, Template.is_public.is_(True),
-                                                      Template.is_builtin.is_(True))).order_by(Template.is_builtin.desc(), Template.name))  # fmt: skip
+                                                      Template.is_builtin.is_(True)))
+                           .order_by(Template.is_builtin.desc(), Template.name))  # fmt: skip
     out = []
     for t in rows:
         item = TemplateOut.model_validate(t)
@@ -172,7 +176,7 @@ def delete_template(template_id: uuid.UUID, session: DbSession, user: CurrentUse
 @router.get("/music", response_model=list[MusicTrackOut])
 def music_tracks(session: DbSession, settings: SettingsDep, storage: StorageDep, user: CurrentUser) -> list[MusicTrackOut]:
     builtin = [MusicTrackOut(id=None, name=f"{m.value.title()} score", mood=m.value, source="procedural",
-                             license_note="Generated locally by NaRRAVO; royalty-free", preview_url=None)
+                             license_note="Generated locally by NouVid; royalty-free", preview_url=None)
                for m in MusicMood if m is not MusicMood.NONE]  # fmt: skip
     uploads = []
     for track in session.scalars(select(MusicTrack).where(MusicTrack.user_id == user.id).order_by(MusicTrack.created_at.desc())):

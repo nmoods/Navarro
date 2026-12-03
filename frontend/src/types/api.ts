@@ -41,6 +41,8 @@ export type ProjectSettings = {
   platform: string;
   visual_style: string;
   story_tone: string;
+  story_kind: StoryKind;
+  use_exact_words: boolean;
   voice_id: string;
   voice_speed: number;
   caption_style: CaptionStyle;
@@ -50,12 +52,16 @@ export type ProjectSettings = {
   brand: { handle?: string };
 };
 
+/** Made-up stories are written freely; true stories are researched and fact-checked. */
+export type StoryKind = "fiction" | "factual";
+
 export type ProjectStatus = "draft" | "generating_story" | "storyboard_ready" | "producing" | "ready" | "failed";
 
 export type Project = {
   id: string;
   title: string;
   topic: string;
+  source_text: string | null;
   status: ProjectStatus;
   series_id: string | null;
   story_dna_id: string | null;
@@ -64,6 +70,20 @@ export type Project = {
   created_at: string;
   updated_at: string;
   settings: ProjectSettings | null;
+  character_ids: string[];
+};
+
+export type Character = {
+  id: string;
+  name: string;
+  description: string;
+  visual_style: string;
+  status: "drawing" | "ready" | "failed";
+  has_photo: boolean;
+  portrait_url: string | null;
+  last_error: string | null;
+  created_at: string;
+  updated_at: string;
 };
 
 export type SceneAsset = {
@@ -326,6 +346,8 @@ export type Options = {
   sound_effects: string[];
   music_moods: string[];
   story_tones: string[];
+  story_kinds: StoryKind[];
+  animated_styles: string[];
   platforms: string[];
   aspect_ratios: string[];
   hook_styles: string[];
@@ -336,8 +358,5 @@ export type Options = {
 
 export type Dashboard = {
   recent_projects: Project[];
-  recent_exports: Export[];
   activity: Job[];
-  stats: { projects: number; exports: number; series: number; story_dna: number; minutes_rendered: number };
-  templates: { id: string; name: string; category: string }[];
 };

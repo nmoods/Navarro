@@ -9,27 +9,36 @@ from contextlib import asynccontextmanager
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import account, auth, creative, jobs, media, planning, projects, scenes
+from app.api.routes import account, auth, characters, creative, jobs, media, planning, projects, scenes
 from app.core.config import AppEnv, get_settings
 from app.core.errors import install_error_handlers
 from app.core.logging import configure_logging
 from app.core.middleware import SecurityMiddleware
 
-logger = logging.getLogger("narravo")
+logger = logging.getLogger("nouvid")
 
+# One starting point per kind of video; each sets the story kind, look, tone, voice, captions and music.
 BUILTIN_TEMPLATES = [
-    ("History Mystery", "mystery", {"visual_style": "dark_mystery", "story_tone": "suspenseful", "voice_id": "am_michael",
-                                     "caption_style": {"animation": "karaoke", "font": "Montserrat"}, "music": {"mood": "mystery"}}),
-    ("Science Explainer", "education", {"visual_style": "minimalist_motion", "story_tone": "educational", "voice_id": "af_heart",
-                                         "caption_style": {"animation": "word_pop", "font": "Inter"}, "music": {"mood": "uplifting"}}),
-    ("Archival Documentary", "history", {"visual_style": "vintage_documentary", "story_tone": "documentary", "voice_id": "bm_george",
-                                          "caption_style": {"animation": "sentence", "font": "Playfair Display", "uppercase": False},
-                                          "music": {"mood": "melancholy"}}),
-    ("Epic Battles", "history", {"visual_style": "historical_realism", "story_tone": "dramatic", "voice_id": "am_fenrir",
-                                  "caption_style": {"animation": "bounce", "font": "Anton"}, "music": {"mood": "epic"}}),
-    ("Geography Facts", "geography", {"visual_style": "cinematic_documentary", "story_tone": "educational", "voice_id": "bf_emma",
-                                       "caption_style": {"animation": "karaoke", "font": "Oswald"}, "music": {"mood": "calm"}}),
+    ("Bedtime Story", "fiction", {"story_kind": "fiction", "visual_style": "illustrated", "story_tone": "heartwarming",
+                                  "voice_id": "af_heart", "caption_style": {"animation": "sentence", "font": "Playfair Display"},
+                                  "music": {"mood": "calm"}}),
+    ("Funny Cartoon", "fiction", {"story_kind": "fiction", "visual_style": "cartoon", "story_tone": "funny",
+                                  "voice_id": "am_puck", "caption_style": {"animation": "bounce", "font": "Anton"},
+                                  "music": {"mood": "uplifting"}}),
+    ("Anime Adventure", "fiction", {"story_kind": "fiction", "visual_style": "anime", "story_tone": "adventurous",
+                                    "voice_id": "af_bella", "caption_style": {"animation": "word_pop", "font": "Montserrat"},
+                                    "music": {"mood": "epic"}}),
+    ("Spooky Tale", "fiction", {"story_kind": "fiction", "visual_style": "dark_mystery", "story_tone": "spooky",
+                                "voice_id": "am_michael", "caption_style": {"animation": "karaoke", "font": "Montserrat"},
+                                "music": {"mood": "mystery"}}),
+    ("Science Explainer", "explainer", {"story_kind": "factual", "visual_style": "minimalist_motion",
+                                        "story_tone": "educational", "voice_id": "af_heart",
+                                        "caption_style": {"animation": "word_pop", "font": "Inter"}, "music": {"mood": "uplifting"}}),
+    ("True Mystery", "true story", {"story_kind": "factual", "visual_style": "cinematic_documentary",
+                                    "story_tone": "suspenseful", "voice_id": "bm_george",
+                                    "caption_style": {"animation": "karaoke", "font": "Oswald"}, "music": {"mood": "mystery"}}),
 ]  # fmt: skip
+RETIRED_TEMPLATES = ("History Mystery", "Archival Documentary", "Epic Battles", "Geography Facts")
 
 
 def run_migrations() -> None:
@@ -47,12 +56,13 @@ def run_migrations() -> None:
 
 
 def seed_templates() -> None:
-    from sqlalchemy import select
+    from sqlalchemy import delete, select
 
     from app.infrastructure.database.models import Template
     from app.infrastructure.database.session import session_scope
 
     with session_scope() as session:
+        session.execute(delete(Template).where(Template.is_builtin.is_(True), Template.name.in_(RETIRED_TEMPLATES)))
         existing = set(session.scalars(select(Template.name).where(Template.is_builtin.is_(True))))
         for name, category, config in BUILTIN_TEMPLATES:
             if name not in existing:
@@ -78,7 +88,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         providers.warm_up()  # load in-process models now: loading blocks Python, which would freeze requests later
         worker = Worker(settings, get_session_factory(), providers, get_storage(settings))
         worker.start_background()
-    logger.info("NaRRAVO API started (env=%s, auth=%s)", settings.app_env.value, settings.auth_mode.value)
+    logger.info("NouVid API started (env=%s, auth=%s)", settings.app_env.value, settings.auth_mode.value)
     yield
     if worker:
         worker.stop()
@@ -88,7 +98,7 @@ def create_app() -> FastAPI:
     settings = get_settings()
     prod = settings.app_env is AppEnv.PRODUCTION
     app = FastAPI(
-        title="NaRRAVO API", version="0.1.0", lifespan=lifespan,
+        title="NouVid API", version="0.1.0", lifespan=lifespan,
         docs_url=None if prod else "/api/docs", redoc_url=None, openapi_url=None if prod else "/api/openapi.json",
     )  # fmt: skip
     install_error_handlers(app)
@@ -102,12 +112,12 @@ def create_app() -> FastAPI:
                        auth_per_minute=settings.auth_rate_limit_per_minute, hsts=prod)
 
     api = APIRouter(prefix="/api/v1")
-    for module in (auth, projects, scenes, jobs, media, creative, planning, account):
+    for module in (auth, projects, scenes, jobs, media, characters, creative, planning, account):
         api.include_router(module.router)
 
     @api.get("/health", tags=["system"])
     def health() -> dict:
-        return {"status": "ok", "service": "narravo-api"}
+        return {"status": "ok", "service": "nouvid-api"}
 
     app.include_router(api)
     return app

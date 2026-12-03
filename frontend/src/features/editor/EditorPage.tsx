@@ -99,7 +99,7 @@ export default function EditorPage() {
     return (
       <div className="p-8">
         <ErrorNotice error={project.error} />
-        <Button variant="ghost" className="mt-4" onClick={() => navigate("/projects")}>Back to projects</Button>
+        <Button variant="ghost" className="mt-4" onClick={() => navigate("/projects")}>Back to my videos</Button>
       </div>
     );
   }
@@ -114,7 +114,7 @@ export default function EditorPage() {
   return (
     <div className="flex h-dvh flex-col lg:h-dvh">
       <header className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-2.5">
-        <Button asChild variant="ghost" size="icon" aria-label="Back to projects"><Link to="/projects"><ArrowLeft className="size-4" /></Link></Button>
+        <Button asChild variant="ghost" size="icon" aria-label="Back to my videos"><Link to="/projects"><ArrowLeft className="size-4" /></Link></Button>
         <div className="min-w-0 flex-1">
           {p && (
             <Input
@@ -146,7 +146,7 @@ export default function EditorPage() {
       </div>
 
       {noStoryboard && !busy ? (
-        <div className="m-4 grid place-items-start gap-3 rounded-xl border border-dashed border-line-strong p-8">
+        <div className="m-4 grid place-items-start gap-3 rounded-xl border border-dashed border-line-strong p-5">
           <h2 className="text-xl font-semibold">No storyboard yet</h2>
           <p className="max-w-md text-sm text-subtle">The Story Director will research “{p?.topic}”, write hooks and a script, then direct each scene.</p>
           <Button onClick={() => generate.mutate()} disabled={generate.isPending}>Write the storyboard</Button>
@@ -169,14 +169,16 @@ export default function EditorPage() {
               </ScrollArea>
             </Tabs>
           </aside>
-          <section className="relative min-h-[420px] bg-[radial-gradient(70%_60%_at_50%_45%,rgba(91,63,217,0.09),transparent)]" aria-label="Monitor">
+          <section className="relative min-h-[420px] bg-[radial-gradient(70%_60%_at_50%_45%,rgba(255,120,73,0.09),transparent)]" aria-label="Monitor">
             {job && !isTerminal(job.status) && scenes.length > 0 && (
               <div className="absolute inset-x-4 top-3 z-10 shadow-lg shadow-black/40"><JobProgress job={job} compact /></div>
             )}
             {scenes.length > 0 ? (
               <Monitor scenes={scenes} latest={latest} ratio={p?.settings?.aspect_ratio ?? "9:16"} stale={stale} />
             ) : (
-              <div className="flex h-full items-center justify-center p-8 text-sm text-faint">{busy ? "Scenes appear here as soon as the storyboard is ready." : "Loading…"}</div>
+              <div className="flex h-full items-center justify-center p-8 text-sm text-faint">
+                {storyboard.error && !noStoryboard ? <ErrorNotice error={storyboard.error} /> : busy ? "Scenes appear here as soon as the storyboard is ready." : "Loading…"}
+              </div>
             )}
           </section>
           <aside className="min-h-0 border-l border-line">

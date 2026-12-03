@@ -151,7 +151,7 @@ wheels = [
 ]
 
 [[package]]
-name = "narravo-tts-worker"
+name = "nouvid-tts-worker"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [

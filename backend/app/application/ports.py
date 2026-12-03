@@ -39,6 +39,9 @@ class ImageRequest:
     width: int
     height: int
     seed: int
+    init_image: bytes | None = None  # PNG to restyle (image-to-image); None draws from the prompt alone
+    strength: float = 1.0  # image-to-image only: 0 keeps the reference, 1 ignores it
+    palette: tuple[str, ...] = ()  # hint for non-AI fallbacks that cannot read the prompt
 
 
 @dataclass(frozen=True)

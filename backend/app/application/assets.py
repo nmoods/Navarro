@@ -1,21 +1,39 @@
-"""Persist files as user-owned ``MediaAsset`` rows (server-generated storage keys only)."""
+"""Persist files as user-owned ``MediaAsset`` rows (server-generated storage keys only) and link them to scenes."""
 
 from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import uuid
 from pathlib import Path
 
+from sqlalchemy import event, select
 from sqlalchemy.orm import Session
 
-from app.infrastructure.database.models import MediaAsset
+from app.infrastructure.database.models import MediaAsset, Scene, SceneAsset
 from app.infrastructure.storage.base import Storage
+
+logger = logging.getLogger("nouvid.assets")
 
 EXTENSIONS = {
     "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "audio/wav": "wav", "audio/mpeg": "mp3",
     "audio/ogg": "ogg", "audio/flac": "flac", "video/mp4": "mp4", "application/json": "json",
 }  # fmt: skip
+
+
+def delete_after_commit(session: Session, storage: Storage, keys: list[str]) -> None:
+    """Delete stored files only once the transaction that drops their rows commits: if it rolls back, the rows
+    still point at files that still exist."""
+
+    def _delete(_session: Session) -> None:
+        for key in keys:
+            try:
+                storage.delete(key)
+            except Exception:  # the rows are gone; a leftover file is harmless and must not fail the request
+                logger.warning("could not delete stored file %s", key, exc_info=True)
+
+    event.listen(session, "after_commit", _delete, once=True)
 
 
 def sha256_file(path: Path) -> str:
@@ -73,3 +91,23 @@ def store_bytes(session: Session, storage: Storage, *, user_id: uuid.UUID, kind:
     session.add(asset)
     session.flush()
     return asset
+
+
+def current_asset(session: Session, scene_id: uuid.UUID, role: str) -> tuple[SceneAsset, MediaAsset] | None:
+    row = session.execute(
+        select(SceneAsset, MediaAsset)
+        .join(MediaAsset, MediaAsset.id == SceneAsset.media_asset_id)
+        .where(SceneAsset.scene_id == scene_id, SceneAsset.role == role, SceneAsset.is_current.is_(True))
+        .order_by(SceneAsset.created_at.desc())
+    ).first()
+    return (row[0], row[1]) if row else None
+
+
+def attach(session: Session, scene: Scene, role: str, asset: MediaAsset, input_hash: str, provider: str,
+           details: dict | None = None) -> None:  # fmt: skip
+    current = select(SceneAsset).where(SceneAsset.scene_id == scene.id, SceneAsset.role == role, SceneAsset.is_current.is_(True))
+    for old in session.scalars(current):
+        old.is_current = False
+    session.add(SceneAsset(scene_id=scene.id, role=role, media_asset_id=asset.id, input_hash=input_hash, provider=provider,
+                           details=details or {}))  # fmt: skip
+    session.flush()

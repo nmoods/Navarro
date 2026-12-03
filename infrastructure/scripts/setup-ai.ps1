@@ -1,4 +1,4 @@
-# NaRRAVO - full local AI setup for Windows (CPU or NVIDIA GPU).
+# NouVid - full local AI setup for Windows (CPU or NVIDIA GPU).
 # Installs everything under <repo>\.runtime (git-ignored). Nothing is installed system-wide.
 #   powershell -ExecutionPolicy Bypass -File infrastructure\scripts\setup-ai.ps1 [-WithComfy] [-SkipOllama] [-Model qwen3.5:4b]
 # Images use OpenVINO on the CPU by default (~20 s per image). ComfyUI is only installed with -WithComfy or

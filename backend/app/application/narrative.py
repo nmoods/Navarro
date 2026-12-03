@@ -7,9 +7,13 @@ from collections import Counter
 
 _SENTENCE = re.compile(r"(?<=[.!?…])\s+(?=[\"'“A-Z0-9¿¡À-ÖØ-Þ])")
 _STOP = set(
-    "the a an and or but of to in on at for with by from as is was were be been are it its this that these those he "
-    "she they them his her their we you i not no so than then there what which who when where why how into over "
-    "under after before about up out more most just only also very".split()
+    [
+        "the", "a", "an", "and", "or", "but", "of", "to", "in", "on", "at", "for", "with", "by", "from", "as",
+        "is", "was", "were", "be", "been", "are", "it", "its", "this", "that", "these", "those", "he", "she",
+        "they", "them", "his", "her", "their", "we", "you", "i", "not", "no", "so", "than", "then", "there",
+        "what", "which", "who", "when", "where", "why", "how", "into", "over", "under", "after", "before",
+        "about", "up", "out", "more", "most", "just", "only", "also", "very",
+    ]
 )
 
 

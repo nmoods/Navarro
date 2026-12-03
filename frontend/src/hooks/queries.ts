@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { isTerminal } from "@/lib/format";
-import { accountApi, jobsApi } from "@/services/endpoints";
+import { accountApi, charactersApi, jobsApi } from "@/services/endpoints";
 import type { Job } from "@/types/api";
 
 export const keys = {
@@ -18,6 +18,7 @@ export const keys = {
   activeJobs: ["jobs", "active"] as const,
   media: (params?: object) => ["media", params ?? {}] as const,
   dna: ["story-dna"] as const,
+  characters: ["characters"] as const,
   voices: ["voices"] as const,
   voiceProfiles: ["voice-profiles"] as const,
   templates: ["templates"] as const,
@@ -30,6 +31,15 @@ export const keys = {
 
 export function useOptions() {
   return useQuery({ queryKey: keys.options, queryFn: accountApi.options, staleTime: Infinity });
+}
+
+/** The creator's characters; polls while a portrait is still being drawn, then stops. */
+export function useCharacters() {
+  return useQuery({
+    queryKey: keys.characters,
+    queryFn: charactersApi.list,
+    refetchInterval: (q) => (q.state.data?.some((c) => c.status === "drawing") ? 3000 : false),
+  });
 }
 
 export function useProviders() {

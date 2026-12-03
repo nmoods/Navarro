@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import time
 import uuid
 from collections import defaultdict, deque
@@ -15,13 +16,24 @@ from app.core.logging import request_id_var
 class SlidingWindowLimiter:
     """In-process limiter (single API instance). Swap for Redis when running multiple API replicas."""
 
-    def __init__(self) -> None:
+    def __init__(self, sweep_every: float = 300.0) -> None:
         self._hits: dict[str, deque[float]] = defaultdict(deque)
         self._lock = Lock()
+        self._sweep_every = sweep_every
+        self._last_sweep = time.monotonic()
+
+    def _sweep(self, now: float, window: float) -> None:
+        """Forget clients that have been idle for a whole window, so memory does not grow with every IP seen."""
+        if now - self._last_sweep < self._sweep_every:
+            return
+        self._last_sweep = now
+        for key in [k for k, hits in self._hits.items() if not hits or hits[-1] <= now - window]:
+            del self._hits[key]
 
     def allow(self, key: str, limit: int, window: float = 60.0) -> bool:
         now = time.monotonic()
         with self._lock:
+            self._sweep(now, window)
             hits = self._hits[key]
             while hits and hits[0] <= now - window:
                 hits.popleft()
@@ -47,7 +59,7 @@ _SECURITY_HEADERS = [
 
 
 async def _send_json(send: Send, status: int, code: str, message: str) -> None:
-    body = ('{"error":{"code":"%s","message":"%s","details":{}}}' % (code, message)).encode()
+    body = json.dumps({"error": {"code": code, "message": message, "details": {}}}).encode()
     await send({"type": "http.response.start", "status": status,
                 "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]})  # fmt: skip
     await send({"type": "http.response.body", "body": body})
@@ -72,10 +84,10 @@ class SecurityMiddleware:
                 if not limiter.allow(f"ip:{client[0]}", self.per_minute):
                     await _send_json(send, 429, "rate_limited", "Too many requests, slow down.")
                     return
-                if path.startswith("/api/v1/auth/") and scope.get("method") == "POST":
-                    if not limiter.allow(f"auth:{client[0]}", self.auth_per_minute):
-                        await _send_json(send, 429, "rate_limited", "Too many authentication attempts.")
-                        return
+                is_auth_post = path.startswith("/api/v1/auth/") and scope.get("method") == "POST"
+                if is_auth_post and not limiter.allow(f"auth:{client[0]}", self.auth_per_minute):
+                    await _send_json(send, 429, "rate_limited", "Too many authentication attempts.")
+                    return
             length = headers.get(b"content-length")
             if length and length.isdigit() and int(length) > self.max_body:
                 await _send_json(send, 413, "payload_too_large", "Request body too large.")

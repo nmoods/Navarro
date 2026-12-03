@@ -30,7 +30,7 @@ export default function SeriesPage() {
     <Page>
       <PageHeader title="Series Factory" description="Plan connected episodes with a shared series bible, review them, then produce the whole run in a queue." />
       <ProviderBanner kinds={["llm"]} />
-      <div className="grid gap-12 lg:grid-cols-[1fr_1.1fr]">
+      <div className="grid gap-8 lg:grid-cols-[1fr_1.1fr]">
         <form className="grid content-start gap-5" onSubmit={(e) => { e.preventDefault(); if (theme.trim().length >= 3) create.mutate(); }}>
           <h2 className="text-lg font-semibold">Plan a new series</h2>
           <Field label="Series theme" htmlFor="theme" hint="For example: “Unsolved disappearances at sea”.">
